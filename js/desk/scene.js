@@ -783,7 +783,10 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camPose.quat);
     const upv = new THREE.Vector3(0, 1, 0).applyQuaternion(camPose.quat);
     const rightv = new THREE.Vector3(1, 0, 0).applyQuaternion(camPose.quat);
-    const pos = camPose.pos.clone().addScaledVector(fwd, d);
+    // Held close to the eye and scaled down to the same apparent size, so it's always in front of
+    // whatever lies on the desk (and is the first thing a tap reaches).
+    const near = 0.2, scale = Math.min(1, near / d);
+    const pos = camPose.pos.clone().addScaledVector(fwd, d * scale);
     // the printed face toward the visitor, the art's top up, tilted back a little so the metal catches the lamp
     const back = fwd.clone().negate();
     tmpM.makeBasis(rightv, back, upv.clone().negate());
@@ -792,7 +795,7 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
     q.premultiply(new THREE.Quaternion().setFromAxisAngle(back, it.isCase ? 0 : -0.12));
     if (!it.isCase) { // keep the title band upright: undo the disc's own turn on the desk
     }
-    return { pos, quat: q };
+    return { pos, quat: q, scale };
   }
 
   function setInspect(id) {
@@ -814,6 +817,12 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
   function pickAt(clientX, clientY, { touch = false } = {}) {
     const rect = el.getBoundingClientRect();
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    // the CD being held up is in front of everything: anywhere inside its outline (its spindle
+    // hole too) is that CD
+    if (inspecting) {
+      const s = screenOf(inspecting);
+      if (s && Math.hypot(clientX - rect.left - s.x, clientY - rect.top - s.y) <= s.r) return { songId: inspecting };
+    }
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects([...pickables, ...occluders.flatMap((o) => (o.isMesh ? [o] : []))], false);
     const first = hits[0];
@@ -886,9 +895,12 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
     if (!raf && running) raf = requestAnimationFrame(frame);
   }
   const lerpV = new THREE.Vector3(), lerpQ = new THREE.Quaternion();
+  let lastNow = 0;
   function frame(now) {
     raf = 0;
     let busy = false;
+    const dt = Math.min(0.1, Math.max(0.001, (now - (lastNow || now - 16)) / 1000));
+    lastNow = now;
     // camera
     if (camTween) {
       const k = clamp((now - camTween.t0) / camTween.dur, 0, 1), e = ease(k);
@@ -901,7 +913,7 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
     applyCamera();
     const finalCam = camTween ? camTween.to : { pos: cam.pos, quat: cam.quat };
     // CDs: lift / settle, hover
-    let lit = 0;
+    let lit = 0, litScale = 1;
     for (const it of items.values()) {
       if (it.lift !== it.liftTo) {
         const k = reduced ? 1 : clamp((now - it.liftT0) / 760, 0, 1);
@@ -909,8 +921,9 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
         if (k >= 1) it.lift = it.liftTo; else busy = true;
         shadowDirty = true;
       }
+      // hover eases by time, not by frame, and lands exactly (so a slow device settles just as soon)
       const dh = it.hoverTo - it.hover;
-      if (Math.abs(dh) > 0.001) { it.hover += dh * 0.22; busy = true; } else it.hover = it.hoverTo;
+      if (Math.abs(dh) > 0.02 && !reduced) { it.hover += dh * (1 - Math.exp(-dt / 0.07)); busy = true; } else it.hover = it.hoverTo;
       const o = it.obj;
       if (it.lift > 0) {
         const to = inspectPose(it, finalCam);
@@ -921,12 +934,15 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
         o.position.copy(l >= 1 ? to.pos : lerpV);
         lerpQ.slerpQuaternions(it.rest.quat, to.quat, ease(l));
         o.quaternion.copy(l >= 1 ? to.quat : lerpQ);
+        o.scale.setScalar(1 + (to.scale - 1) * ease(clamp((l - 0.12) / 0.88, 0, 1)));
         if (it.isCase) o.userData.hinge.rotation.z = it.hingeRest + (0.18 - it.hingeRest) * ease(l) * (it.placement.presentation === "open-case" ? 0.6 : 1);
         lit = Math.max(lit, l);
+        litScale = to.scale;
         inspectLight.position.copy(finalCam.pos).add(new THREE.Vector3(0, 0.12, 0).applyQuaternion(finalCam.quat));
         inspectLight.target.position.copy(o.position);
       } else {
         o.position.copy(it.rest.pos);
+        o.scale.setScalar(1);
         o.position.y += 0.005 * it.hover;
         o.quaternion.copy(it.rest.quat);
         if (it.hover > 0) o.rotateX(-0.03 * it.hover);
@@ -939,7 +955,7 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
       sh.setMatrixAt(it.shadow.i, mx);
       sh.instanceMatrix.needsUpdate = true;
     }
-    inspectLight.intensity = lit * 0.9;
+    inspectLight.intensity = lit * 0.9 * litScale * litScale; // it's nearer the eye: inverse square
     inspectLight.target.updateMatrixWorld();
     if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = busy; }
     renderer.render(scene, camera);
@@ -1011,6 +1027,7 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
     highlight(id) { setHover(id && id !== inspecting ? id : null); },
     screenOf,
     ids: () => [...items.keys()],
+    pickAt: (x, y, touch) => pickAt(x, y, { touch }),
     setReducedMotion(on) { reduced = on; },
     setCard(lines) { paintCard(lines); },
     setPlaying(on) { ledMat.color.setRGB(on ? 0.25 : 0.06, on ? 0.9 : 0.12, on ? 0.35 : 0.08); invalidate(); },
