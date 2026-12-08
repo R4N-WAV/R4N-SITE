@@ -59,3 +59,34 @@ Unchanged: add `releases/<folder>/info.json` + cover (see `releases/README.md`).
 the first free authored slot (s7, s8, s9), then on a fanned pile at the front right (its own
 "PILE" zone on phones). To fix its place, add `"<folder>": "<slot>"` to `ASSIGNED` in
 `js/desk/placements.js`. Remake the posters afterwards (`scripts/desk-posters.mjs`).
+
+## Verification (2026-12-08, this checkout)
+
+Environment: Linux container; headless Chromium (Playwright) with SwiftShader software WebGL;
+`python3 -m http.server` serving the repository root (no build step exists). No real phones or
+iOS Safari were available: touch, phone sizes and landscape are **emulation only**.
+
+Automated run, 53 checks, all passing:
+- Content: 6 published songs = 6 CDs = 6 index buttons (set equality, no duplicates); exact
+  Spotify/Apple links per song; cold `/#svikt` opens SVIKT, closing goes to `/`; unknown `#links`
+  fall back to the desk; `/tunnel/`, `/tunnel/#svikt`, `/booking/` (cold and from the tunnel),
+  `/new/`, `/projects/` all still work.
+- Playback (temporary audio fixtures injected in the test; nothing committed): play A, inspect B,
+  close, reopen B, play B, pause at once, resume: one source, right title, state from media
+  events; a broken file shows its problem on its own song only, with the links still there;
+  previews are labelled.
+- Touch (iPhone 13, 320 × 568, Pixel 7 landscape): every CD opens by tapping it in its zone and
+  from the index; a second tap plays (fixture) or opens the verified link; controls ≥ 44 × 44;
+  the header fits at 320 px; the lifted CD stays clear of the sheet.
+- Keyboard: Tab to INDEX, open an entry, heading focused, Escape returns focus to that entry.
+  Reduced motion snaps; Norwegian labels follow the browser.
+- Failure paths: no WebGL → light view with poster, list, details and links; forced context loss →
+  light view, then BACK TO 3D after restore.
+- Runtime: 0 frames drawn over 10 s idle (also while music plays); GPU textures 22 → 24 after
+  browsing every CD, unchanged on the second pass; desktop overview 49 draw calls / 16.3k
+  triangles, phone zone 34 draw calls / 9.8k triangles; phone pixel ratio capped at 1.5.
+- Transfer to the first 3D view (gzip-equivalent, phone poster): ≈ 0.71 MB.
+
+Not measured: frame times on a real phone (software rendering here says nothing about a GPU),
+real iOS Safari / Android Chrome touch, first play after a cold load and audio interruption on a
+device, screen readers (only roles, names and focus order were checked).
