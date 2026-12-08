@@ -75,7 +75,33 @@ Lab only: headless Chromium, SwiftShader software WebGL, Linux container, `pytho
 (no compression). Phone rows are viewport/touch emulation. Nothing here is GPU or device evidence.
 Regenerate: `node scripts/desk-profile.mjs <url> out.json`.
 
-PROFILE_TABLE
+| Load (5 cold / 3 warm, medians, range) | Transferred kB | FCP ms | LCP ms (element) | CLS | catalog-ready ms | first 3D frame ms |
+|---|---|---|---|---|---|---|
+| v0.1.0 desktop cold | 1287 (1287–1287) | 708 (676–728) | 1724 (1724–1740) (IMG.) | 0 | — | 10681.8 (10317.9–10806.9) |
+| v0.1.0 desktop warm | 1 (1–1) | 136 (116–156) | 136 (116–156) (IMG.) | 0 | — | 3579.8 (3403.1–3709.7) |
+| v0.1.0 phone cold | 1266 (1266–1266) | 704 (692–720) | 10100 (9888–10184) (zHere) | 0 | — | 10294.8 (10057.9–10420.1) |
+| v0.1.0 phone warm | 1 (1–1) | 128 (112–132) | 3196 (2932–3356) (zHere) | 0 | — | 3390.1 (3089.3–3567.3) |
+| v0.2.0 desktop cold | 1694 (1694–1694) | 736 (728–752) | 736 (728–752) (BUTTON.groups__btn) | 0 | 1940.4 (1916.1–2144) | 9365.5 (9293.6–9823.8) |
+| v0.2.0 desktop warm | 0 (0–0) | 132 (120–144) | 132 (120–144) (BUTTON.groups__btn) | 0 | 364.6 (351.9–387.9) | 3802.5 (3629.3–3817.4) |
+| v0.2.0 phone cold | 1371 (1371–1371) | 752 (736–764) | 752 (736–764) (BUTTON.groups__btn) | 0 | 1889.7 (1860.3–1918.7) | 8762.2 (8510.4–9219.6) |
+| v0.2.0 phone warm | 0 (0–0) | 116 (116–140) | 116 (116–140) (BUTTON.groups__btn) | 0 | 356 (308.7–372) | 3017.5 (2730.7–3176.9) |
+
+| v0.2.0 runtime | Desktop 1440 × 900 | Phone 390 × 844 (emulated) | Limit checked |
+|---|---|---|---|
+| Draw calls (main pass; shadow map drawn once) | 70 | 29 | ≤ 100 |
+| Triangles | 43348 | 24540 | ≤ 220k |
+| Estimated texture memory (MiB) | 61.9 | 51.3 | report |
+| Textures before → after 30 open/close/switch cycles | 21 → 24 | 12 → 15 | no growth beyond the other group’s covers |
+| Frames drawn in 15 s idle / after hide-show | 0 / 0 | 0 / 0 | 0 |
+| Click → detail visible (ms, median, range) | 203 (136–1217) | 39 (35–572) | lab only |
+| rAF intervals during the 30 cycles, SwiftShader (p50 / p95 / worst ms) | 16.7 / 516.6 / 616.7 | 16.7 / 116.7 / 183.4 | not GPU evidence |
+
+Transferred bytes are uncompressed (the local server does not gzip; GitHub Pages does). v0.2.0
+transfers more on a cold desktop load (+407 kB) mostly from the larger generated textures and the
+gear code; its largest paint is now the group switch in the HTML (≈ 0.74 s) instead of a cover
+image or, on phones, the 3D zone label (≈ 10 s), because the catalog no longer waits for 3D.
+Phone rows run at pixel ratio 1 because the renderer caps software rendering at 1; on a real phone
+the cap is 1.25 (low-power) or 1.75.
 
 ## Verification
 
