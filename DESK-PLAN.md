@@ -101,7 +101,7 @@ transfers more on a cold desktop load (+407 kB): the passport's cover maps (`ass
 ≈ 370 kB, of which the normal map is 288 kB and is skipped on low-power devices, hence the smaller
 phone figure) load after the first 3D frame, plus `js/desk/gear.js` (45 kB). (The list's small
 cases use `thumb.jpg` where the build made one; the 3D case still loads SVIKT's 176 kB cover.)
-Its its largest paint is now the group switch in the HTML (≈ 0.74 s) instead of a cover
+Its largest paint is now the group switch in the HTML (≈ 0.74 s) instead of a cover
 image or, on phones, the 3D zone label (≈ 10 s), because the catalog no longer waits for 3D.
 Phone rows run at pixel ratio 1 because the renderer caps software rendering at 1; on a real phone
 the cap is 1.25 (low-power) or 1.75.
