@@ -20,6 +20,15 @@ const STRINGS = {
     labelName: "1. Name", labelEmail: "2. E-mail", labelMessage: "3. Message",
     thanksTitle: "Thank you for reaching out!", thanksText: "Your request has been received and will be answered as soon as possible.",
     closePassport: "Close the passport", listenSpotify: "Listen on Spotify ↗", more: "More ↗", sound: "Sound",
+    // the desk (index.html, js/desk/)
+    tunnel: "TUNNEL", lightView: "LIGHT VIEW", view3d: "3D VIEW", backToDesk: "← DESK",
+    prevSong: "Previous song", nextSong: "Next song", deskLabel: "R4N's desk: CDs, a lamp, headphones and an audio interface",
+    play: "PLAY", pause: "PAUSE", preview: "PREVIEW", playing: "PLAYING", loading: "LOADING…", paused: "PAUSED", ended: "ENDED",
+    playFailed: "This recording couldn't play.", needTap: "The browser wants one more tap.", tryAgain: "TRY AGAIN",
+    noListen: "No listening link for this song yet.", showDisc: "Show the CD",
+    zoneLeft: "LAMP", zoneMiddle: "MIDDLE", zoneRight: "INTERFACE", zonePile: "PILE", zoneGo: "Move along the desk to",
+    lost3d: "The 3D desk stopped; here's the light view.", restored3d: "The 3D desk is back.", back3d: "BACK TO 3D",
+    no3d: "3D isn't available on this device; here's the light view.",
   },
   no: {
     mine: "MINE LÅTER", workedOn: "JOBBET PÅ", booking: "BOOKING", index: "INDEKS", access: "TILGANG",
@@ -34,6 +43,14 @@ const STRINGS = {
     labelName: "1. Navn", labelEmail: "2. E-post", labelMessage: "3. Melding",
     thanksTitle: "Takk for at du tar kontakt!", thanksText: "Forespørselen din er mottatt og blir besvart så snart som mulig.",
     closePassport: "Lukk passet", listenSpotify: "Lytt på Spotify ↗", more: "Mer ↗", sound: "Lyd",
+    tunnel: "TUNNEL", lightView: "ENKEL VISNING", view3d: "3D-VISNING", backToDesk: "← PULTEN",
+    prevSong: "Forrige låt", nextSong: "Neste låt", deskLabel: "R4Ns pult: CD-er, en lampe, hodetelefoner og et lydkort",
+    play: "SPILL AV", pause: "PAUSE", preview: "SMAKEBIT", playing: "SPILLER", loading: "LASTER…", paused: "PAUSE", ended: "FERDIG",
+    playFailed: "Opptaket kunne ikke spilles av.", needTap: "Nettleseren vil ha ett trykk til.", tryAgain: "PRØV IGJEN",
+    noListen: "Ingen lyttelenke for denne låten ennå.", showDisc: "Vis CD-en",
+    zoneLeft: "LAMPEN", zoneMiddle: "MIDTEN", zoneRight: "LYDKORTET", zonePile: "BUNKEN", zoneGo: "Flytt langs pulten til",
+    lost3d: "3D-pulten stoppet; her er enkel visning.", restored3d: "3D-pulten er tilbake.", back3d: "TILBAKE TIL 3D",
+    no3d: "3D er ikke tilgjengelig på denne enheten; her er enkel visning.",
   },
 };
 import { play } from "./sound.js";

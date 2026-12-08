@@ -1,7 +1,7 @@
 # How to add a new song or project
 
 Every folder inside `releases/` is one record on the site.
-Add a folder and it appears in the tunnel. Delete the folder and it's gone.
+Add a folder and it appears as a CD on the desk (and as a record in the tunnel). Delete the folder and it's gone.
 You don't need to touch any code.
 
 A song folder holds exactly two things:
@@ -85,6 +85,7 @@ GitHub rebuilds the site by itself. Open the site and the new record is there.
 | `description` | The text under **ABOUT** when the record is opened. Links: `[shown text](https://...)`. Bold: `**like this**`. New line: `\n`. Leave it as `""` to hide the ABOUT button. |
 | `credits` | Lines like "PROD Rumblin, R4N". Add more roles by copying the `{ "role": ... }` block. A person's `url` is optional. |
 | `links` | The LISTEN buttons. Paste the full link. Empty ones (`""`) are skipped. Known names: `spotify`, `apple`, `youtube`, `youtubemusic`, `soundcloud`, `tidal`, `deezer`, `bandcamp`, `amazon`, `tiktok`, `instagram`. Any other name also works and is shown as written. |
+| `audio` | *(optional)* A recording visitors can play right on the desk: put the file (`.mp3` or `.m4a`) in the folder and write its name, `"audio": "song.mp3"`. For a short clip, `"audio": [ { "file": "clip.mp3", "kind": "preview" } ]` (it's labelled PREVIEW). Leave it out and the desk shows the LISTEN links instead. Only upload what may be published: the repository is public. |
 | `hidden` | `true` keeps the folder but hides the record from the site. Note: the repository is public, so anyone who looks on GitHub can still read a hidden folder and its cover. Don't upload anything here that must stay secret before release. |
 
 ### Example: a song you worked on for someone else

@@ -20,9 +20,11 @@ export function initBooking({ space, releases = [] }) {
   const bookBtn = document.getElementById("bookBtn");
   const homeBtn = document.getElementById("homeBtn");
   const logo = document.getElementById("wordmark");
-  // the site's root, whichever of the two addresses we were opened at
-  const root = location.pathname.replace(/booking\/?$/, "");
+  // the site's root, whichever of the addresses we were opened at (/tunnel/ or /booking/; the
+  // desk lives at the root itself). Leaving the booking page lands back in the tunnel.
+  const root = location.pathname.replace(/(booking|tunnel)\/?$/, "");
   const bookingPath = `${root}booking/`;
+  const tunnelPath = `${root}tunnel/`;
   const atBooking = () => /\/booking\/?$/.test(location.pathname);
 
   let passport = null, making = null, busy = false;
@@ -72,7 +74,7 @@ export function initBooking({ space, releases = [] }) {
   async function exit(push = true) {
     if (busy || !html.classList.contains("is-booking")) return;
     busy = true;
-    if (push) history.pushState(null, "", root);
+    if (push) history.pushState(null, "", tunnelPath);
     play("rise");
     if (passport) {
       await passport.hide(true);
@@ -83,7 +85,7 @@ export function initBooking({ space, releases = [] }) {
     body.style.transition = "none";
     body.style.filter = space && !reducedMotion ? "invert(1)" : "";
     html.classList.remove("is-booking");
-    document.title = "R4N";
+    document.title = "R4N — Tunnel";
     if (space) {
       space.setPaused(false);
       const back = space.diveIn();

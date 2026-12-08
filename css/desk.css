@@ -1,0 +1,173 @@
+/* R4N's desk (index.html). The tunnel and booking pages keep css/site.css. */
+@font-face{font-family:"Cinzel";font-weight:700;font-display:swap;src:url("../assets/fonts/cinzel-latin-700-normal.woff2") format("woff2");}
+@font-face{font-family:"Cinzel";font-weight:400;font-display:swap;src:url("../assets/fonts/cinzel-latin-400-normal.woff2") format("woff2");}
+
+:root{
+  --bg:#0b0a09;
+  --fg:#efece6;
+  --muted:rgba(239,236,230,.62);
+  --faint:rgba(239,236,230,.16);
+  --panel:rgba(14,13,12,.94);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --safe-t:env(safe-area-inset-top,0px);
+  --safe-b:env(safe-area-inset-bottom,0px);
+  --safe-l:env(safe-area-inset-left,0px);
+  --safe-r:env(safe-area-inset-right,0px);
+  --side:min(400px,38vw);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+html{background:var(--bg);}
+body{background:var(--bg);color:var(--fg);font:13px/1.45 var(--mono);letter-spacing:.2px;overflow:hidden;-webkit-font-smoothing:antialiased;}
+a{color:inherit;}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+button:disabled{opacity:.3;cursor:default;}
+:focus-visible{outline:2px dashed var(--fg);outline-offset:3px;}
+[hidden]{display:none !important;}
+
+/* the scene, and the photograph of it shown until it's ready (and in the light view) */
+.poster,.stage{position:fixed;inset:0;width:100%;height:100%;}
+.poster img{width:100%;height:100%;object-fit:cover;display:block;}
+.stage{display:block;opacity:0;transition:opacity .9s var(--ease);touch-action:manipulation;outline:none;}
+body.is-live .stage{opacity:1;}
+body.is-live .poster{opacity:0;transition:opacity .9s var(--ease) .2s;}
+body.is-light .stage{display:none;}
+body.is-light .poster{opacity:.35;}
+
+.btn{color:var(--muted);letter-spacing:2px;font-size:12px;padding:12px 4px;min-height:44px;min-width:44px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;transition:color .3s var(--ease);}
+.btn:hover,.btn[aria-expanded="true"]{color:var(--fg);}
+
+/* ---------- top bar ---------- */
+.bar{position:fixed;left:0;right:0;top:0;z-index:30;display:flex;align-items:center;gap:12px;
+  padding:calc(6px + var(--safe-t)) calc(22px + var(--safe-r)) 6px calc(22px + var(--safe-l));
+  background:linear-gradient(rgba(7,6,5,.78),rgba(7,6,5,0));}
+.bar__logo{display:block;padding:8px 0;}
+.bar__logo img{display:block;height:26px;width:auto;}
+.bar__nav{margin-left:auto;display:flex;align-items:center;gap:14px;}
+.langPick{position:relative;}
+.langPick__caret{font-size:.75em;opacity:.55;margin-left:4px;}
+.langPick__list{position:absolute;top:100%;right:0;list-style:none;background:var(--panel);border:1px solid var(--faint);padding:4px 0;min-width:130px;}
+.langPick__list button{display:block;width:100%;text-align:left;padding:12px 16px;font-size:11px;letter-spacing:2.6px;color:var(--muted);}
+.langPick__list button[aria-selected="true"],.langPick__list button:hover{color:var(--fg);}
+.soundBtn svg{width:19px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;}
+.soundBtn .soundBtn__box{fill:currentColor;fill-opacity:.15;}
+.soundBtn .soundBtn__off{display:none;}
+.soundBtn.is-off .soundBtn__wave{display:none;}
+.soundBtn.is-off .soundBtn__off{display:inline;}
+
+/* ---------- the title over a CD on hover / keyboard focus ---------- */
+.tag{position:fixed;left:0;top:0;z-index:20;pointer-events:none;padding:5px 9px;background:rgba(10,9,8,.86);border:1px solid var(--faint);
+  font-size:11px;letter-spacing:2px;white-space:nowrap;}
+
+.note{position:fixed;z-index:35;left:50%;top:calc(64px + var(--safe-t));transform:translateX(-50%);max-width:min(92vw,560px);
+  padding:8px 14px;background:var(--panel);border:1px solid var(--faint);font-size:12px;text-align:center;}
+.note__btn{margin-left:8px;color:var(--fg);text-decoration:underline;}
+
+/* ---------- side / bottom panels: the index and a CD's details ---------- */
+.tracks,.sheet,.contact{position:fixed;z-index:25;background:var(--panel);border-left:1px solid var(--faint);
+  right:0;top:0;bottom:0;width:var(--side);padding:calc(70px + var(--safe-t)) calc(24px + var(--safe-r)) 24px 24px;
+  overflow:auto;overscroll-behavior:contain;animation:slideIn .45s var(--ease);}
+@keyframes slideIn{from{transform:translateX(30px);opacity:0;}}
+.tracks{display:flex;flex-direction:column;z-index:27;}
+.tracks__head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+.tracks__title{font:700 15px/1 "Cinzel",serif;letter-spacing:3px;}
+.tracks__list{list-style:none;flex:1;}
+.track{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 4px;text-align:left;border-bottom:1px solid var(--faint);}
+.track:hover,.track:focus-visible{background:rgba(255,255,255,.05);}
+.track__art{width:44px;height:44px;object-fit:cover;flex:none;background:#222;}
+.track__text{display:flex;flex-direction:column;min-width:0;flex:1;}
+.track__title{font-size:13px;letter-spacing:1.5px;overflow:hidden;text-overflow:ellipsis;}
+.track__by{color:var(--muted);font-size:11px;}
+.track__now{width:16px;color:#ffd6a0;}
+.tracks__foot{margin-top:18px;}
+
+.sheet__scroll{display:flex;flex-direction:column;gap:10px;}
+.sheet{overflow:auto;}
+.sheet__top{display:flex;justify-content:space-between;align-items:center;}
+.sheet__step{display:flex;gap:4px;}
+.sheet__cover{width:100%;max-width:340px;aspect-ratio:1;object-fit:contain;background:#151413;align-self:center;}
+.sheet__meta{color:var(--muted);font-size:11px;letter-spacing:2px;text-transform:uppercase;}
+.sheet__title{font:700 24px/1.15 "Cinzel",serif;letter-spacing:1px;outline:none;}
+.sheet__artist{color:var(--muted);}
+.sheet__artist a,.sheet__credits a,.sheet__about a{text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px;}
+.sheet__listen{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0;}
+.listen{display:inline-flex;gap:10px;align-items:center;min-height:44px;padding:10px 16px;border:1px solid var(--faint);text-decoration:none;
+  letter-spacing:1.5px;font-size:12px;transition:background .3s var(--ease),border-color .3s var(--ease);}
+.listen:hover{background:rgba(255,255,255,.07);border-color:var(--muted);}
+.listen--play{background:var(--fg);color:#111;border-color:var(--fg);}
+.listen--play:hover{background:#fff;}
+.listen__tag{font-size:10px;padding:2px 5px;border:1px solid currentColor;}
+.sheet__problem{color:#ffb39a;font-size:12px;}
+.sheet__none{color:var(--muted);font-size:12px;}
+.sheet__credits div{display:flex;gap:10px;font-size:12px;padding:3px 0;}
+.sheet__credits dt{color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;min-width:7ch;}
+.sheet__about summary{cursor:pointer;color:var(--muted);letter-spacing:2px;font-size:12px;padding:10px 0;}
+.sheet__about div{font-size:12px;line-height:1.6;}
+
+.contact{z-index:36;}
+.contact h2{font:700 30px/1 "Cinzel",serif;margin-bottom:16px;outline:none;}
+.contact ul{list-style:none;margin-bottom:12px;}
+.contact li a{display:block;padding:12px 0;border-bottom:1px solid var(--faint);text-decoration:none;}
+
+/* ---------- bottom dock: player, zones, socials ---------- */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:28;display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:4px calc(16px + var(--safe-r)) calc(8px + var(--safe-b)) calc(16px + var(--safe-l));
+  background:linear-gradient(rgba(7,6,5,0),rgba(7,6,5,.8) 40%);pointer-events:none;}
+.dock > *{pointer-events:auto;}
+.transport{display:flex;align-items:center;gap:10px;max-width:min(560px,100%);width:100%;padding:4px 10px;background:var(--panel);border:1px solid var(--faint);}
+.transport__toggle{width:44px;height:44px;flex:none;font-size:13px;}
+.transport__title{flex:1;min-width:0;min-height:44px;text-align:left;letter-spacing:1.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:4px;}
+.transport__time{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;}
+.transport__status{color:var(--muted);font-size:10px;letter-spacing:1.5px;}
+.zones{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:520px;}
+.zones__step{min-width:96px;}
+.zones__here{font-size:11px;letter-spacing:2px;}
+.socials{display:flex;gap:10px;justify-content:center;color:var(--muted);font-size:12px;}
+.socials a{text-decoration:none;padding:6px 2px;}
+.socials a:hover{color:var(--fg);}
+
+/* ---------- light view: the desk's photograph and the list, nothing to draw ---------- */
+body.is-light .tracks{position:fixed;left:50%;right:auto;transform:translateX(-50%);width:min(640px,100%);border:0;
+  top:0;bottom:0;padding-bottom:110px;background:rgba(11,10,9,.82);animation:none;}
+body.is-light .tracks__head .btn{display:none;}
+body.is-light #tracksBtn{display:none;}
+
+/* ---------- phones and narrow screens: panels come up from the bottom ---------- */
+@media (max-aspect-ratio: 95/100), (max-width: 899px){
+  .bar{gap:4px;padding-left:calc(14px + var(--safe-l));padding-right:calc(10px + var(--safe-r));}
+  .bar__nav{gap:4px;}
+  .bar__logo img{height:20px;}
+  .bar__wide{display:none;}
+  .btn{letter-spacing:1.4px;font-size:11px;}
+  .tracks,.sheet,.contact{left:0;right:0;top:auto;width:auto;border-left:0;border-top:1px solid var(--faint);
+    padding:8px calc(18px + var(--safe-r)) calc(16px + var(--safe-b)) calc(18px + var(--safe-l));animation-name:rise;}
+  @keyframes rise{from{transform:translateY(30px);opacity:0;}}
+  .tracks{bottom:0;max-height:74vh;z-index:32;}
+  .contact{bottom:0;z-index:36;}
+  /* the sheet sits above the dock, low enough that the lifted CD stays in view above it */
+  .sheet{bottom:var(--dock-h,0px);max-height:min(52vh,calc(100vh - 220px));}
+  .sheet__cover{width:72px;height:72px;align-self:flex-start;float:left;margin-right:12px;}
+  .sheet__scroll{display:block;}
+  .sheet__scroll > *{margin-bottom:8px;}
+  .sheet__title{font-size:20px;}
+  .sheet__listen{clear:both;}
+  body.is-light .sheet__cover{width:100%;height:auto;max-width:260px;float:none;}
+  body.is-light .sheet{bottom:0;max-height:88vh;z-index:33;}
+  body.sheet-open .deskSocials{display:none;}
+}
+@media (max-height: 460px) and (orientation: landscape){
+  .bar{padding-top:calc(2px + var(--safe-t));}
+  .deskSocials{display:none;}
+  .sheet{max-height:none;top:0;bottom:0;left:auto;width:min(360px,48vw);padding-top:56px;}
+  .sheet__cover{display:none;}
+}
+
+/* the poster-making mode: just the desk */
+body.is-poster .bar,body.is-poster .dock,body.is-poster .tag,body.is-poster .note,body.is-poster .poster{visibility:hidden !important;}
+
+.noscript{position:fixed;inset:auto 0 40% 0;text-align:center;padding:20px;}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none !important;transition:none !important;}
+}

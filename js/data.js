@@ -70,12 +70,31 @@ async function loadRelease(folder) {
       .map((c) => ({ role: String(c.role), people: people(c.people) }))
       .filter((c) => c.people.length),
     links: info.links && typeof info.links === "object" && !Array.isArray(info.links) ? info.links : {},
+    // optional recordings R4N has put in the folder ("audio": "song.mp3", or a list of
+    // { "file": "song.mp3", "kind": "full" | "preview" }); used by the desk's player only
+    audio: audioSources(info.audio, base),
     // "mine" = an R4N release; "worked-on" = a song R4N worked on for someone else
     category: /^worked/i.test(String(info.category || "")) ? "worked-on" : "mine",
     coverCandidates: coverCandidates.map((c) => base + c),
     coverUrl: null,
     image: null,
   };
+}
+
+// Each recording: a file in the song's own folder (or a full https address), its type from the
+// extension, and whether it's the whole song or a preview. Anything else is skipped.
+const AUDIO_TYPES = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", opus: "audio/ogg; codecs=opus", wav: "audio/wav", flac: "audio/flac", webm: "audio/webm" };
+function audioSources(raw, base) {
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return list.map((a) => {
+    const file = typeof a === "string" ? a : a && typeof a === "object" ? a.file || a.url : "";
+    if (!file || typeof file !== "string") return null;
+    const url = /^https:\/\//i.test(file) ? file : /^[^/:?#]+$/.test(file) ? base + encodeURIComponent(file) : null;
+    if (!url) return null;
+    const ext = (file.split("?")[0].split(".").pop() || "").toLowerCase();
+    const kind = a && typeof a === "object" && /^preview$/i.test(String(a.kind || "")) ? "preview" : "full";
+    return { url, type: AUDIO_TYPES[ext], kind };
+  }).filter(Boolean);
 }
 
 function loadImage(url) {
