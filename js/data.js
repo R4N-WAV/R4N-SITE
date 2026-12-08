@@ -49,10 +49,10 @@ function people(raw) {
   }).filter((p) => p.name);
 }
 
-async function loadRelease(folder) {
+// One release as the site uses it, from its folder name and its info.json exactly as written.
+// (The same function serves the desk, the tunnel and the build script, so they never disagree.)
+export function normalizeRelease(folder, info) {
   const base = `${CONFIG.releasesDir}/${encodeURIComponent(folder)}/`;
-  const info = await fetchJSON(`${base}info.json`);
-  if (info.hidden) return null;
   const coverCandidates = info.cover
     ? [info.cover]
     : ["cover.jpg", "cover.png", "cover.jpeg", "cover.webp"];
@@ -73,12 +73,55 @@ async function loadRelease(folder) {
     // optional recordings R4N has put in the folder ("audio": "song.mp3", or a list of
     // { "file": "song.mp3", "kind": "full" | "preview" }); used by the desk's player only
     audio: audioSources(info.audio, base),
-    // "mine" = an R4N release; "worked-on" = a song R4N worked on for someone else
-    category: /^worked/i.test(String(info.category || "")) ? "worked-on" : "mine",
+    // "mine" = an R4N release; "worked-on" = a song R4N worked on for someone else. Left out, it
+    // counts as "mine" (releases/README.md); scripts/build-releases.mjs warns about anything else.
+    category: categoryOf(info.category),
     coverCandidates: coverCandidates.map((c) => base + c),
     coverUrl: null,
     image: null,
   };
+}
+export const CATEGORIES = ["mine", "worked-on"];
+export function categoryOf(raw) {
+  return /^worked/i.test(String(raw || "")) ? "worked-on" : "mine";
+}
+
+async function loadRelease(folder) {
+  const base = `${CONFIG.releasesDir}/${encodeURIComponent(folder)}/`;
+  const info = await fetchJSON(`${base}info.json`);
+  if (info.hidden) return null;
+  return normalizeRelease(folder, info);
+}
+
+// The catalog without decoding any picture: releases/catalog.json (written by
+// scripts/build-releases.mjs: every info.json in one file, with each cover's size), or, if that
+// file is missing or out of date, each info.json in turn. coverUrl is the cover's address
+// (thumbUrl a small copy, when the folder has one); nothing is downloaded until it's shown.
+export async function loadReleaseList() {
+  let entries = null;
+  try {
+    const m = await fetchJSON(`${CONFIG.releasesDir}/catalog.json`);
+    if (Array.isArray(m.releases)) entries = m.releases;
+  } catch { /* fall back to the folders */ }
+  let list;
+  if (entries) {
+    list = entries.filter((e) => e && e.slug && e.info && !e.info.hidden).map((e) => {
+      const rel = normalizeRelease(e.slug, e.info);
+      const base = `${CONFIG.releasesDir}/${encodeURIComponent(e.slug)}/`;
+      if (e.cover?.file) { rel.coverUrl = base + e.cover.file; rel.coverSize = [e.cover.w || 0, e.cover.h || 0]; }
+      if (e.thumb?.file) rel.thumbUrl = base + e.thumb.file;
+      return rel;
+    });
+  } else {
+    const folders = await discoverFolders();
+    const loaded = await Promise.all(folders.map(async (f) => {
+      try { return await loadRelease(f); } catch (err) { console.warn(`Skipping releases/${f}:`, err.message); return null; }
+    }));
+    list = loaded.filter(Boolean);
+    for (const rel of list) rel.coverUrl = rel.coverCandidates[0];
+  }
+  for (const rel of list) rel.thumbUrl = rel.thumbUrl || rel.coverUrl;
+  return sortReleases(list);
 }
 
 // Each recording: a file in the song's own folder (or a full https address), its type from the
@@ -133,7 +176,7 @@ function placeholderCover(title) {
 }
 
 // Newest first (by date), then alphabetical.
-function sortReleases(list) {
+export function sortReleases(list) {
   return list.sort((a, b) => (b.date || "").localeCompare(a.date || "") || a.title.localeCompare(b.title));
 }
 

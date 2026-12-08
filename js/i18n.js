@@ -22,13 +22,18 @@ const STRINGS = {
     closePassport: "Close the passport", listenSpotify: "Listen on Spotify ↗", more: "More ↗", sound: "Sound",
     // the desk (index.html, js/desk/)
     tunnel: "TUNNEL", lightView: "LIGHT VIEW", view3d: "3D VIEW", backToDesk: "← DESK",
-    prevSong: "Previous song", nextSong: "Next song", deskLabel: "R4N's desk: CDs, a lamp, headphones and an audio interface",
+    prevSong: "Previous song", nextSong: "Next song", deskLabel: "R4N's desk: CD cases, speakers, a microphone, a keyboard and an audio interface",
     play: "PLAY", pause: "PAUSE", preview: "PREVIEW", playing: "PLAYING", loading: "LOADING…", paused: "PAUSED", ended: "ENDED",
     playFailed: "This recording couldn't play.", needTap: "The browser wants one more tap.", tryAgain: "TRY AGAIN",
     noListen: "No listening link for this song yet.", showDisc: "Show the CD",
     zoneLeft: "LAMP", zoneMiddle: "MIDDLE", zoneRight: "INTERFACE", zonePile: "PILE", zoneGo: "Move along the desk to",
     lost3d: "The 3D desk stopped; here's the light view.", restored3d: "The 3D desk is back.", back3d: "BACK TO 3D",
     no3d: "3D isn't available on this device; here's the light view.",
+    // v0.2.0: the two groups, the menu, the detail column
+    groupMine: "R4N releases", groupWorked: "Worked on", groupsLabel: "Releases", menu: "MENU", contactNav: "Contact",
+    pagesLabel: "More cases", page: "PAGE", emptyGroup: "Nothing here yet.", of: "of", by: "by",
+    groupCount: "{group}: {n} releases", groupCount1: "{group}: 1 release", r4nRole: "R4N", retry: "TRY AGAIN",
+    coverFailed: "The cover didn't load.", openCase: "Open", lightViewOn: "Light view",
   },
   no: {
     mine: "MINE LÅTER", workedOn: "JOBBET PÅ", booking: "BOOKING", index: "INDEKS", access: "TILGANG",
@@ -44,16 +49,23 @@ const STRINGS = {
     thanksTitle: "Takk for at du tar kontakt!", thanksText: "Forespørselen din er mottatt og blir besvart så snart som mulig.",
     closePassport: "Lukk passet", listenSpotify: "Lytt på Spotify ↗", more: "Mer ↗", sound: "Lyd",
     tunnel: "TUNNEL", lightView: "ENKEL VISNING", view3d: "3D-VISNING", backToDesk: "← PULTEN",
-    prevSong: "Forrige låt", nextSong: "Neste låt", deskLabel: "R4Ns pult: CD-er, en lampe, hodetelefoner og et lydkort",
+    prevSong: "Forrige låt", nextSong: "Neste låt", deskLabel: "R4Ns pult: CD-cover, høyttalere, en mikrofon, et tastatur og et lydkort",
     play: "SPILL AV", pause: "PAUSE", preview: "SMAKEBIT", playing: "SPILLER", loading: "LASTER…", paused: "PAUSE", ended: "FERDIG",
     playFailed: "Opptaket kunne ikke spilles av.", needTap: "Nettleseren vil ha ett trykk til.", tryAgain: "PRØV IGJEN",
     noListen: "Ingen lyttelenke for denne låten ennå.", showDisc: "Vis CD-en",
     zoneLeft: "LAMPEN", zoneMiddle: "MIDTEN", zoneRight: "LYDKORTET", zonePile: "BUNKEN", zoneGo: "Flytt langs pulten til",
     lost3d: "3D-pulten stoppet; her er enkel visning.", restored3d: "3D-pulten er tilbake.", back3d: "TILBAKE TIL 3D",
     no3d: "3D er ikke tilgjengelig på denne enheten; her er enkel visning.",
+    groupMine: "R4N-utgivelser", groupWorked: "Medvirket på", groupsLabel: "Utgivelser", menu: "MENY", contactNav: "Kontakt",
+    pagesLabel: "Flere cover", page: "SIDE", emptyGroup: "Ingenting her ennå.", of: "av", by: "av",
+    groupCount: "{group}: {n} utgivelser", groupCount1: "{group}: 1 utgivelse", r4nRole: "R4N", retry: "PRØV IGJEN",
+    coverFailed: "Coveret ble ikke lastet.", openCase: "Åpne", lightViewOn: "Enkel visning",
   },
 };
-import { play } from "./sound.js";
+// No sound of its own: a page that wants one when the language changes (the tunnel) passes it in
+// with setLangSound(fn). The desk passes nothing, so it never loads the sound module.
+let langSound = null;
+export function setLangSound(fn) { langSound = typeof fn === "function" ? fn : null; }
 
 const KEY = "r4n-lang";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -120,7 +132,7 @@ export function setLang(l) {
   current = l;
   try { localStorage.setItem(KEY, l); } catch {}
   apply(true);
-  play("morph");
+  langSound?.();
   listeners.forEach((fn) => fn(l));
 }
 

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <!-- R4N's desk: the home page. The previous home page, the tunnel, is at /tunnel/ (tunnel/index.html);
-       the booking page is still at /booking/. -->
+  <!-- R4N's desk, v0.2.0: the home page. -->
+  <meta name="r4n-version" content="0.2.0" />
   <title>R4N</title>
-  <meta name="description" content="R4N — music." />
+  <meta name="description" content="R4N — music. R4N's releases and the songs R4N worked on." />
   <meta name="theme-color" content="#0b0a09" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="R4N" />
@@ -15,96 +15,111 @@
   <meta property="og:image" content="https://www.r4n.no/assets/share.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/png" href="assets/icon.png" />
-  <!-- ?v= numbers force browsers to fetch fresh files after each update -->
-  <link rel="stylesheet" href="css/desk.css?v=20261208120000" />
+  <script>document.documentElement.classList.add("js");</script>
+  <!-- ?v= numbers force browsers to fetch fresh files after each update (v0.2.0) -->
+  <link rel="stylesheet" href="css/desk.css?v=20261208230000" />
   <script type="importmap">
     { "imports": {
         "three": "./vendor/three.module.min.js",
-        "./js/data.js": "./js/data.js?v=20261208120000",
-        "./js/i18n.js": "./js/i18n.js?v=20261208120000",
-        "./js/sound.js": "./js/sound.js?v=20261208120000",
-        "./js/desk/catalog.js": "./js/desk/catalog.js?v=20261208120000",
-        "./js/desk/placements.js": "./js/desk/placements.js?v=20261208120000",
-        "./js/desk/player.js": "./js/desk/player.js?v=20261208120000",
-        "./js/desk/scene.js": "./js/desk/scene.js?v=20261208120000"
+        "./js/data.js": "./js/data.js?v=20261208230000",
+        "./js/i18n.js": "./js/i18n.js?v=20261208230000",
+        "./js/desk/catalog.js": "./js/desk/catalog.js?v=20261208230000",
+        "./js/desk/markup.js": "./js/desk/markup.js?v=20261208230000",
+        "./js/desk/placements.js": "./js/desk/placements.js?v=20261208230000",
+        "./js/desk/player.js": "./js/desk/player.js?v=20261208230000",
+        "./js/desk/router.js": "./js/desk/router.js?v=20261208230000",
+        "./js/desk/scene.js": "./js/desk/scene.js?v=20261208230000",
+        "./js/desk/gear.js": "./js/desk/gear.js?v=20261208230000"
     } }
   </script>
-  <link rel="modulepreload" href="./js/desk/app.js?v=20261208120000" />
-  <link rel="modulepreload" href="./js/data.js?v=20261208120000" />
-  <link rel="modulepreload" href="./js/i18n.js?v=20261208120000" />
+  <link rel="modulepreload" href="./js/desk/app.js?v=20261208230000" />
+  <link rel="modulepreload" href="./js/data.js?v=20261208230000" />
+  <link rel="modulepreload" href="./js/i18n.js?v=20261208230000" />
+  <link rel="modulepreload" href="./js/desk/catalog.js?v=20261208230000" />
+  <link rel="modulepreload" href="./js/desk/markup.js?v=20261208230000" />
   <!-- the desk as a photograph, shown at once; the live 3D desk takes its place when ready -->
-  <link rel="preload" as="image" href="assets/desk/poster-wide.webp" media="(min-aspect-ratio: 1/1)" />
-  <link rel="preload" as="image" href="assets/desk/poster-tall.webp" media="(max-aspect-ratio: 1/1)" />
+  <link rel="preload" as="image" href="assets/desk/poster-wide-mine.webp?v=20261208230000" media="(min-aspect-ratio: 1/1)" />
+  <link rel="preload" as="image" href="assets/desk/poster-tall-mine.webp?v=20261208230000" media="(max-aspect-ratio: 1/1)" />
 </head>
-<body class="desk">
+<body class="desk" data-group="mine">
   <picture class="poster" id="poster" aria-hidden="true">
-    <source srcset="assets/desk/poster-tall.webp" media="(max-aspect-ratio: 1/1)" />
-    <img src="assets/desk/poster-wide.webp" alt="" decoding="async" />
+    <source id="posterTall" srcset="assets/desk/poster-tall-mine.webp?v=20261208230000" media="(max-aspect-ratio: 1/1)" />
+    <img id="posterImg" src="assets/desk/poster-wide-mine.webp?v=20261208230000" alt="" decoding="async" />
   </picture>
-  <canvas id="desk" class="stage" role="img" aria-label="R4N's desk: CDs, a lamp, headphones and an audio interface" data-i18n-label="deskLabel"></canvas>
-  <div class="tag" id="tag" aria-hidden="true"></div>
+  <canvas id="desk" class="stage" aria-hidden="true"></canvas>
+  <!-- one button over each case on the desk: the same as tapping the case (keyboard, screen readers, touch) -->
+  <div class="hotspots" id="hotspots"></div>
+  <div class="tag" id="tag" aria-hidden="true" hidden></div>
 
-  <header class="bar">
-    <a href="./" class="bar__logo" id="wordmark" aria-label="R4N home"><img src="assets/logo-white.png" alt="R4N" width="800" height="364" /></a>
-    <nav class="bar__nav" aria-label="Site">
+  <header class="bar" id="bar">
+    <a href="./" class="bar__logo" id="wordmark" aria-label="R4N"><img src="assets/logo-white.png" alt="R4N" width="800" height="364" /></a>
+    <div class="groups" id="groups" role="group" aria-label="Releases" data-i18n-label="groupsLabel">
+      <button class="groups__btn" type="button" data-group="mine" aria-pressed="true"><span data-i18n="groupMine">R4N releases</span></button>
+      <button class="groups__btn" type="button" data-group="worked-on" aria-pressed="false"><span data-i18n="groupWorked">Worked on</span></button>
+    </div>
+    <div class="bar__tools">
       <button class="btn" id="tracksBtn" type="button" aria-expanded="false" aria-controls="tracks" data-i18n="index">INDEX</button>
-      <a class="btn" href="booking/" data-i18n="booking">BOOKING</a>
-      <a class="btn bar__wide" href="tunnel/" data-i18n="tunnel">TUNNEL</a>
-      <button class="btn" id="viewBtn" type="button" aria-pressed="false" data-i18n="lightView">LIGHT VIEW</button>
-      <div class="langPick" id="langPick">
-        <button class="btn langPick__btn" type="button" aria-haspopup="listbox" aria-expanded="false" data-i18n-label="language"><span class="langPick__code">EN</span><span class="langPick__caret" aria-hidden="true">▾</span></button>
-        <ul class="langPick__list" role="listbox" hidden>
-          <li><button type="button" role="option" data-lang="en">ENGLISH</button></li>
-          <li><button type="button" role="option" data-lang="no">NORSK</button></li>
-        </ul>
+      <button class="btn menuBtn" id="menuBtn" type="button" aria-expanded="false" aria-controls="menu" data-i18n="menu">MENU</button>
+      <div class="menu" id="menu">
+        <button class="btn" id="viewBtn" type="button" aria-pressed="false" data-i18n="lightView">LIGHT VIEW</button>
+        <div class="lang" role="group" aria-label="Language" data-i18n-label="language">
+          <button class="btn lang__btn" type="button" data-lang="en" aria-pressed="true" lang="en">EN</button>
+          <button class="btn lang__btn" type="button" data-lang="no" aria-pressed="false" lang="nb">NO</button>
+        </div>
+        <nav class="menu__contact" aria-label="Contact" data-i18n-label="contactNav">
+          <a href="https://www.instagram.com/r4n.wav/" target="_blank" rel="noopener">instagram</a>
+          <a href="https://open.spotify.com/artist/2RhtCG7SVNhfYCBHkpFvFr" target="_blank" rel="noopener">spotify</a>
+          <a href="mailto:r4nmusic@outlook.com">r4nmusic@outlook.com</a>
+        </nav>
       </div>
-      <button class="btn soundBtn" id="soundBtn" type="button" aria-pressed="true" data-i18n-label="sound"><svg viewBox="0 0 20 16" aria-hidden="true"><path class="soundBtn__box" d="M2 5.5h3.5L10 2v12l-4.5-3.5H2z"/><path class="soundBtn__wave" d="M13 5.2c1 .8 1.5 1.7 1.5 2.8s-.5 2-1.5 2.8M15.4 3c1.7 1.4 2.6 3.1 2.6 5s-.9 3.6-2.6 5"/><path class="soundBtn__off" d="M13 5.5l5 5m0-5l-5 5"/></svg></button>
-    </nav>
+    </div>
   </header>
 
-  <p class="note" id="note" role="status" aria-live="polite" hidden></p>
+  <p class="sr-only" id="announce" aria-live="polite"></p>
+  <p class="note" id="note" role="status" hidden></p>
 
-  <!-- every song, one button each: the same as clicking its CD on the desk -->
-  <section class="tracks" id="tracks" aria-labelledby="tracksTitle" hidden>
+  <!-- every song, grouped: the same as choosing its case on the desk. Written by scripts/build-releases.mjs -->
+  <section class="tracks" id="tracks" aria-labelledby="tracksTitle">
     <div class="tracks__head">
       <h2 class="tracks__title" id="tracksTitle" data-i18n="index">INDEX</h2>
-      <button class="btn" id="tracksClose" type="button" data-i18n="close">CLOSE ✕</button>
+      <button class="btn tracks__close" id="tracksClose" type="button" data-i18n="close">CLOSE ✕</button>
     </div>
-    <ol class="tracks__list" id="tracksList"></ol>
-    <nav class="tracks__foot socials" aria-label="Social links">
-      <a href="https://www.instagram.com/r4n.wav/" target="_blank" rel="noopener">instagram</a>
-      <span aria-hidden="true">/</span>
-      <a href="https://open.spotify.com/artist/2RhtCG7SVNhfYCBHkpFvFr" target="_blank" rel="noopener">spotify</a>
-      <span aria-hidden="true">/</span>
-      <a href="mailto:r4nmusic@outlook.com" data-i18n="contact">contact</a>
-    </nav>
+    <div class="tracks__body" id="tracksBody">
+      <!-- catalog:start (generated: edit releases/, then run node scripts/build-releases.mjs) -->
+      <section class="tracks__group" data-group="mine" aria-labelledby="g-mine"><h3 class="tracks__groupTitle" id="g-mine" data-i18n="groupMine">R4N releases</h3><ol class="tracks__list"><li class="track" id="svikt" data-song="svikt"><a class="track__open" href="#svikt" data-song="svikt"><span class="jcase jcase--sm" data-song="svikt"><span class="jcase__hinge" aria-hidden="true"></span><span class="jcase__insert"><img src="releases/svikt/thumb.jpg" alt="" width="120" height="120" decoding="async" /><span class="jcase__print" aria-hidden="true">SVIKT</span></span><span class="jcase__lid" aria-hidden="true"></span></span><span class="track__text"><span class="track__title">SVIKT</span><span class="track__by">R4N · 16.10.2026</span></span><span class="track__now" aria-hidden="true"></span></a><span class="track__links"><a class="track__link" href="https://open.spotify.com/track/42Bock8fdDKJHDgJV028gR" target="_blank" rel="noopener noreferrer" aria-label="Listen on Spotify: SVIKT">Spotify<span aria-hidden="true"> ↗</span></a><a class="track__link" href="https://music.apple.com/us/album/svikt-single/6822738809" target="_blank" rel="noopener noreferrer" aria-label="Listen on Apple Music: SVIKT">Apple Music<span aria-hidden="true"> ↗</span></a></span></li><li class="track" id="flawless-fasade" data-song="flawless-fasade"><a class="track__open" href="#flawless-fasade" data-song="flawless-fasade"><span class="jcase jcase--sm" data-song="flawless-fasade"><span class="jcase__hinge" aria-hidden="true"></span><span class="jcase__insert"><img src="releases/flawless-fasade/cover.png" alt="" width="120" height="120" decoding="async" /><span class="jcase__print" aria-hidden="true">FLAWLESS FASADE</span></span><span class="jcase__lid" aria-hidden="true"></span></span><span class="track__text"><span class="track__title">FLAWLESS FASADE</span><span class="track__by">R4N · 01.08.2025</span></span><span class="track__now" aria-hidden="true"></span></a><span class="track__links"><a class="track__link" href="https://open.spotify.com/album/4hGT9RG7lSGz9MtX85Jpta" target="_blank" rel="noopener noreferrer" aria-label="Listen on Spotify: FLAWLESS FASADE">Spotify<span aria-hidden="true"> ↗</span></a><a class="track__link" href="https://music.apple.com/no/song/flawless-fasade/1829146937" target="_blank" rel="noopener noreferrer" aria-label="Listen on Apple Music: FLAWLESS FASADE">Apple Music<span aria-hidden="true"> ↗</span></a></span></li><li class="track" id="ti-kniver-i-hjertet" data-song="ti-kniver-i-hjertet"><a class="track__open" href="#ti-kniver-i-hjertet" data-song="ti-kniver-i-hjertet"><span class="jcase jcase--sm" data-song="ti-kniver-i-hjertet"><span class="jcase__hinge" aria-hidden="true"></span><span class="jcase__insert"><img src="releases/ti-kniver-i-hjertet/cover.png" alt="" width="120" height="120" decoding="async" /><span class="jcase__print" aria-hidden="true">TI KNIVER I HJERTET</span></span><span class="jcase__lid" aria-hidden="true"></span></span><span class="track__text"><span class="track__title">TI KNIVER I HJERTET</span><span class="track__by">R4N, Bhaai · 20.06.2025</span></span><span class="track__now" aria-hidden="true"></span></a><span class="track__links"><a class="track__link" href="https://open.spotify.com/album/2pHA2yqsAC9uum0lE1kyV5" target="_blank" rel="noopener noreferrer" aria-label="Listen on Spotify: TI KNIVER I HJERTET">Spotify<span aria-hidden="true"> ↗</span></a><a class="track__link" href="https://music.apple.com/no/song/ti-kniver-i-hjertet/1820238689" target="_blank" rel="noopener noreferrer" aria-label="Listen on Apple Music: TI KNIVER I HJERTET">Apple Music<span aria-hidden="true"> ↗</span></a></span></li></ol></section><section class="tracks__group" data-group="worked-on" aria-labelledby="g-worked-on"><h3 class="tracks__groupTitle" id="g-worked-on" data-i18n="groupWorked">Worked on</h3><ol class="tracks__list"><li class="track" id="aiyo-montana" data-song="aiyo-montana"><a class="track__open" href="#aiyo-montana" data-song="aiyo-montana"><span class="jcase jcase--sm" data-song="aiyo-montana"><span class="jcase__hinge" aria-hidden="true"></span><span class="jcase__insert"><img src="releases/aiyo-montana/cover.jpg" alt="" width="120" height="120" decoding="async" /><span class="jcase__print" aria-hidden="true">AIYO MONTANA</span></span><span class="jcase__lid" aria-hidden="true"></span></span><span class="track__text"><span class="track__title">AIYO MONTANA</span><span class="track__by">Aiyo Rasa · 30.10.2026</span></span><span class="track__now" aria-hidden="true"></span></a><span class="track__links"><a class="track__link" href="https://open.spotify.com/track/6kW7dktar356K3jpu0xtzh" target="_blank" rel="noopener noreferrer" aria-label="Listen on Spotify: AIYO MONTANA">Spotify<span aria-hidden="true"> ↗</span></a><a class="track__link" href="https://music.apple.com/us/song/aiyo-montana/6822858368" target="_blank" rel="noopener noreferrer" aria-label="Listen on Apple Music: AIYO MONTANA">Apple Music<span aria-hidden="true"> ↗</span></a></span></li><li class="track" id="barnslig-freestyle" data-song="barnslig-freestyle"><a class="track__open" href="#barnslig-freestyle" data-song="barnslig-freestyle"><span class="jcase jcase--sm" data-song="barnslig-freestyle"><span class="jcase__hinge" aria-hidden="true"></span><span class="jcase__insert"><img src="releases/barnslig-freestyle/cover.jpg" alt="" width="120" height="120" decoding="async" /><span class="jcase__print" aria-hidden="true">BARNSLIG (FREESTYLE)</span></span><span class="jcase__lid" aria-hidden="true"></span></span><span class="track__text"><span class="track__title">BARNSLIG (FREESTYLE)</span><span class="track__by">Aiyo Rasa · 08.08.2025</span></span><span class="track__now" aria-hidden="true"></span></a><span class="track__links"><a class="track__link" href="https://open.spotify.com/track/3GmPCXbS1p9z0F7XBolnHF" target="_blank" rel="noopener noreferrer" aria-label="Listen on Spotify: BARNSLIG (FREESTYLE)">Spotify<span aria-hidden="true"> ↗</span></a><a class="track__link" href="https://music.apple.com/us/album/barnslig-freestyle-single/1829789205" target="_blank" rel="noopener noreferrer" aria-label="Listen on Apple Music: BARNSLIG (FREESTYLE)">Apple Music<span aria-hidden="true"> ↗</span></a></span></li><li class="track" id="alt-ble-ingenting" data-song="alt-ble-ingenting"><a class="track__open" href="#alt-ble-ingenting" data-song="alt-ble-ingenting"><span class="jcase jcase--sm" data-song="alt-ble-ingenting"><span class="jcase__hinge" aria-hidden="true"></span><span class="jcase__insert"><img src="releases/alt-ble-ingenting/cover.jpg" alt="" width="120" height="120" decoding="async" /><span class="jcase__print" aria-hidden="true">ALT BLE INGENTING</span></span><span class="jcase__lid" aria-hidden="true"></span></span><span class="track__text"><span class="track__title">ALT BLE INGENTING</span><span class="track__by">LaMar!a · 04.07.2025</span></span><span class="track__now" aria-hidden="true"></span></a><span class="track__links"><a class="track__link" href="https://open.spotify.com/track/14MbKodSWqioGYTFkYsdOA" target="_blank" rel="noopener noreferrer" aria-label="Listen on Spotify: ALT BLE INGENTING">Spotify<span aria-hidden="true"> ↗</span></a><a class="track__link" href="https://music.apple.com/us/album/alt-ble-ingenting-single/1823397004" target="_blank" rel="noopener noreferrer" aria-label="Listen on Apple Music: ALT BLE INGENTING">Apple Music<span aria-hidden="true"> ↗</span></a></span></li></ol></section>
+      <!-- catalog:end -->
+    </div>
   </section>
 
-  <!-- one CD, looked at closely -->
-  <section class="sheet" id="sheet" role="dialog" aria-modal="false" aria-labelledby="sTitle" hidden>
-    <div class="sheet__scroll" id="sheetScroll">
-      <div class="sheet__top">
-        <button class="btn sheet__close" id="sheetClose" type="button" data-i18n="backToDesk">← DESK</button>
-        <div class="sheet__step">
-          <button class="btn" id="sPrev" type="button" data-i18n-label="prevSong" aria-label="Previous song">←</button>
-          <button class="btn" id="sNext" type="button" data-i18n-label="nextSong" aria-label="Next song">→</button>
+  <!-- one release, looked at closely: its closed case, then everything about it, in one column -->
+  <section class="detail" id="detail" aria-labelledby="sTitle" hidden>
+    <div class="detail__scroll" id="detailScroll">
+      <div class="detail__top">
+        <button class="btn detail__back" id="sBack" type="button" data-i18n="backToDesk">← DESK</button>
+        <div class="detail__step" id="sStep">
+          <button class="btn" id="sPrev" type="button" data-i18n-label="prevSong" aria-label="Previous song"><span aria-hidden="true">←</span></button>
+          <span class="detail__pos" id="sPos"></span>
+          <button class="btn" id="sNext" type="button" data-i18n-label="nextSong" aria-label="Next song"><span aria-hidden="true">→</span></button>
         </div>
       </div>
-      <img class="sheet__cover" id="sCover" alt="" />
-      <p class="sheet__meta" id="sMeta"></p>
-      <h2 class="sheet__title" id="sTitle" tabindex="-1"></h2>
-      <p class="sheet__artist" id="sArtist"></p>
-      <div class="sheet__listen" id="sListen"></div>
-      <p class="sheet__problem" id="sProblem" role="alert" hidden></p>
-      <dl class="sheet__credits" id="sCredits"></dl>
-      <details class="sheet__about" id="sAbout" hidden>
-        <summary data-i18n="about">ABOUT</summary>
-        <div id="sDesc"></div>
-      </details>
+      <div class="detail__hero" id="sHero"></div>
+      <article class="detail__card" id="sCard">
+        <p class="detail__meta" id="sMeta"></p>
+        <h2 class="detail__title" id="sTitle" tabindex="-1"></h2>
+        <p class="detail__artist" id="sArtist"></p>
+        <div class="detail__listen" id="sListen"></div>
+        <p class="detail__problem" id="sProblem" role="alert" hidden></p>
+        <p class="detail__role" id="sRole" hidden></p>
+        <dl class="detail__credits" id="sCredits"></dl>
+        <details class="detail__about" id="sAbout" hidden>
+          <summary data-i18n="about">ABOUT</summary>
+          <div id="sDesc"></div>
+        </details>
+      </article>
     </div>
   </section>
 
-  <!-- what's playing (only once something has been played), and the zones of the desk on phones -->
+  <!-- what's playing (only once something has been played), more cases than fit, contact -->
   <div class="dock" id="dock">
     <div class="transport" id="transport" hidden>
       <button class="transport__toggle" id="tToggle" type="button" aria-label="Pause"><span aria-hidden="true" id="tIcon">❚❚</span></button>
@@ -112,10 +127,10 @@
       <span class="transport__time" id="tTime" aria-hidden="true"></span>
       <span class="transport__status" id="tStatus" role="status" aria-live="polite"></span>
     </div>
-    <nav class="zones" id="zones" aria-label="Desk" hidden>
-      <button class="btn zones__step" id="zPrev" type="button"><span aria-hidden="true">←</span> <span id="zPrevLabel"></span></button>
-      <span class="zones__here" id="zHere" aria-live="polite"></span>
-      <button class="btn zones__step" id="zNext" type="button"><span id="zNextLabel"></span> <span aria-hidden="true">→</span></button>
+    <nav class="pages" id="pages" aria-label="More cases" data-i18n-label="pagesLabel" hidden>
+      <button class="btn pages__step" id="pPrev" type="button"><span aria-hidden="true">←</span> <span id="pPrevLabel"></span></button>
+      <span class="pages__here" id="pHere"></span>
+      <button class="btn pages__step" id="pNext" type="button"><span id="pNextLabel"></span> <span aria-hidden="true">→</span></button>
     </nav>
     <nav class="socials deskSocials" aria-label="Social links">
       <a href="https://www.instagram.com/r4n.wav/" target="_blank" rel="noopener">instagram</a>
@@ -127,12 +142,12 @@
   </div>
 
   <noscript>
-    <p class="noscript">This site needs JavaScript for the desk. Every song is on
-      <a href="https://open.spotify.com/artist/2RhtCG7SVNhfYCBHkpFvFr">Spotify</a>;
-      R4N on <a href="https://www.instagram.com/r4n.wav/">Instagram</a>; contact:
+    <p class="noscript">Every song is listed above with its listening links. R4N on
+      <a href="https://www.instagram.com/r4n.wav/">Instagram</a> and
+      <a href="https://open.spotify.com/artist/2RhtCG7SVNhfYCBHkpFvFr">Spotify</a>; contact:
       <a href="mailto:r4nmusic@outlook.com">r4nmusic@outlook.com</a>.</p>
   </noscript>
 
-  <script type="module" src="js/desk/app.js?v=20261208120000"></script>
+  <script type="module" src="js/desk/app.js?v=20261208230000"></script>
 </body>
 </html>

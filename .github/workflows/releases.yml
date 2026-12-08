@@ -5,6 +5,9 @@ on:
     paths:
       - "releases/**"
       - "scripts/build-releases.mjs"
+      - "js/data.js"
+      - "js/desk/catalog.js"
+      - "js/desk/markup.js"
   workflow_dispatch:
 
 permissions:
@@ -18,16 +21,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Build releases/index.json
+      - name: Build releases/index.json, releases/catalog.json and the index in index.html
         run: node scripts/build-releases.mjs
       - name: Commit if changed
         run: |
-          if git diff --quiet -- releases/index.json; then
+          git add -N releases 2>/dev/null || true
+          if git diff --quiet -- releases index.html; then
             echo "Release list already up to date"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          git add releases/index.json
+          git add releases index.html
           git commit -m "Update release list"
           git push

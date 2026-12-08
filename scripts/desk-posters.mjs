@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Makes the desk's two photographs (assets/desk/poster-wide.webp, poster-tall.webp) from the 3D
+// Makes the desk's photographs (assets/desk/poster-{wide,tall}-{mine,worked-on}.webp) from the 3D
 // desk itself: shown the moment the page opens, and as the light view. Run after changing the
 // desk's look or its CDs:
 //   python3 -m http.server 8123            (in the repository, in another terminal)
@@ -14,17 +14,20 @@ import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const base = process.argv[2] || "http://127.0.0.1:8123/";
-const shots = [
-  { file: "poster-wide.webp", viewport: { width: 1600, height: 1000 } },
-  { file: "poster-tall.webp", viewport: { width: 390, height: 844 }, scale: 1.6, mobile: true },
-];
+// both orientations, both groups (the page shows the one for the group on show)
+const shots = [];
+for (const group of ["mine", "worked-on"]) {
+  shots.push({ file: `poster-wide-${group}.webp`, group, viewport: { width: 1600, height: 1000 } });
+  shots.push({ file: `poster-tall-${group}.webp`, group, viewport: { width: 390, height: 844 }, scale: 1.6, mobile: true });
+}
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 for (const s of shots) {
   const ctx = await browser.newContext({ viewport: s.viewport, deviceScaleFactor: s.scale || 1, isMobile: !!s.mobile, hasTouch: !!s.mobile });
   const page = await ctx.newPage();
-  await page.goto(`${base}?poster`, { waitUntil: "load" });
+  await page.goto(`${base}?poster&group=${s.group}`, { waitUntil: "load" });
   await page.waitForFunction(() => window.__posterReady, null, { timeout: 120000 });
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(2500); // covers and the passport's maps arrive after the first frame
+  await page.evaluate(() => { window.__desk.invalidate(); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); });
   const url = await page.evaluate(() => document.getElementById("desk").toDataURL("image/webp", 0.8));
   const out = path.join(ROOT, "assets", "desk", s.file);
   fs.mkdirSync(path.dirname(out), { recursive: true });

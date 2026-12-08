@@ -3,7 +3,7 @@ import { loadAllReleases, PLATFORMS, escapeHTML, safeUrl, richText, formatDate }
 import { createShared, buildRecord, loadSharedTextures, TEXTURE_COUNT, SLEEVE } from "./materials.js";
 import { initAccess } from "./access.js";
 import { initBooking } from "./route.js";
-import { initLang, t } from "./i18n.js";
+import { initLang, t, setLangSound } from "./i18n.js";
 import { initSound, play } from "./sound.js";
 
 // Mostly black and white; the palette's magenta only as a faint rim light.
@@ -12,6 +12,7 @@ const BG = 0xf6f6f4; // white, keep in sync with --bg in css/site.css
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 initLang(); // the language (and its picker) before anything is shown
 initSound(); // the speaker button; sounds wake on the first tap or click
+setLangSound(() => play("morph")); // the language switch's sound (the desk has none)
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const isPhone = () => window.innerWidth <= 768;

@@ -1,48 +1,60 @@
-// R4N's desk: the page around the 3D scene. Everything a visitor needs works here in plain HTML
-// first (the track index, a song's details and its listening links, the player); the 3D desk is
-// loaded on top when the device can draw it, and if it can't, or stops, the light view (the same
-// desk as a photograph, with the same list) takes over.
+// R4N's desk (v0.2.0): the page around the 3D scene. Everything a visitor needs works here in plain
+// HTML first: the two groups at the top (R4N's releases / songs R4N worked on), the index, one
+// release looked at closely with its listening links, the player. The 3D desk is loaded on top
+// when the device can draw it; if it can't, or stops, the light view (the same desk as a
+// photograph, with the same list and the same closed cases in HTML) takes over.
 //
-// Three things are tracked separately: which part of the desk is in view (zone), which CD is being
-// looked at (inspectId, also the address: /#song-folder), and which recording is loaded in the
-// player. Opening a CD is silent; only PLAY plays; closing it keeps the music going.
-import { loadCatalog, listening } from "./catalog.js";
-import { place, zonesFor } from "./placements.js";
+// One store, four independent parts: the catalog view (group + page), the view (3D or light),
+// the detail (which release is open, and where it was opened from) and the player. Every surface
+// (cases on the desk, their buttons, the index, Previous/Next, the light view) is drawn from the
+// same derived list: the songs of the group on show. Opening a release is silent; only an explicit
+// PLAY plays, and closing keeps the music going. The desk makes no other sound.
+import { loadCatalog, listening, songsIn, GROUPS, DEFAULT_GROUP, isGroup, coverImage } from "./catalog.js";
+import { pagesOf, placePage, pageOfSong, check } from "./placements.js";
 import { createPlayer } from "./player.js";
+import { readSlug, readGroup, overviewURL, songURL, detailState } from "./router.js";
+import { caseHTML, indexHTML } from "./markup.js";
 import { richText, escapeHTML, safeUrl } from "../data.js";
-import { initLang, t, onLang } from "../i18n.js";
-import { initSound, play as sfx } from "../sound.js";
+import { initLang, t, onLang, setLang, lang } from "../i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const POSTER = params.has("poster"); // (for scripts/desk-posters.mjs: the bare desk, nothing else)
+const POSTER = params.has("poster"); // (scripts/desk-posters.mjs: the bare desk, nothing else)
 const reducedMQ = window.matchMedia("(prefers-reduced-motion: reduce)");
+const wideMQ = window.matchMedia("(min-width: 900px) and (min-aspect-ratio: 95/100)");
 const VIEW_KEY = "r4n-desk-view";
+const TEST = window.__deskTest || {}; // (automated checks can force failures: { noWebGL: true })
 
 initLang();
-initSound();
 if (POSTER) document.body.classList.add("is-poster");
 
 const state = {
-  songs: [], byId: new Map(), placements: null, zones: [],
-  zoneId: "middle", inspectId: null, light: false,
-  opener: null, fromIndex: false,
+  songs: [], byId: new Map(),
+  group: DEFAULT_GROUP, page: 0,   // the catalog view
+  light: false,                    // the view
+  detailId: null, opener: null, fromIndex: false, // the detail
+  tracksOpen: false, menuOpen: false,
 };
+let nav = 0; // navigation generation: late callbacks from an older one do nothing
 const player = createPlayer();
-window.__player = player; // (for automated checks)
+window.__player = player; // (automated checks)
 let desk = null;        // the 3D scene, once it's running
 let deskFailed = false; // no WebGL, or it failed to start
-let contextLost = false;
+let deskStarting = null;
 
-// ---------------------------------------------------------------- helpers
-const isPortrait = () => window.innerWidth / window.innerHeight < 0.95;
+// ---------------------------------------------------------------- derived lists
+const visible = () => songsIn(state.songs, state.group);
+const pageSongs = () => pagesOf(visible())[state.page] || [];
+const groupLabel = (g) => t(g === "mine" ? "groupMine" : "groupWorked");
 const fmt = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "");
+
+// ---------------------------------------------------------------- notes and announcements
 let noteTimer = 0;
 function note(text, actions = []) {
   const el = $("note");
   clearTimeout(noteTimer);
-  if (text && !actions.length) noteTimer = setTimeout(() => note(""), 7000); // a message alone fades on its own
   if (!text) { el.hidden = true; el.textContent = ""; return; }
+  if (!actions.length) noteTimer = setTimeout(() => note(""), 7000);
   el.textContent = text + " ";
   for (const { label, run } of actions) {
     const b = document.createElement("button");
@@ -52,54 +64,185 @@ function note(text, actions = []) {
   }
   el.hidden = false;
 }
+function announce(text) {
+  const el = $("announce");
+  el.textContent = "";
+  requestAnimationFrame(() => { el.textContent = text; });
+}
+function groupCountText(g) {
+  const n = songsIn(state.songs, g).length;
+  return t(n === 1 ? "groupCount1" : "groupCount").replace("{group}", groupLabel(g)).replace("{n}", String(n));
+}
 
-// ---------------------------------------------------------------- the track index
+// ---------------------------------------------------------------- the index
 function buildIndex() {
-  const list = $("tracksList");
-  list.innerHTML = "";
-  for (const s of state.songs) {
-    const li = document.createElement("li");
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "track";
-    b.dataset.song = s.id;
-    b.innerHTML = `<img class="track__art" src="${escapeHTML(s.coverUrl || "")}" alt="" loading="lazy" decoding="async" />`
-      + `<span class="track__text"><span class="track__title">${escapeHTML(s.title)}</span>`
-      + `<span class="track__by">${escapeHTML(s.artistCredit)}${s.date ? ` · ${escapeHTML(s.date)}` : ""}</span></span>`
-      + `<span class="track__now" aria-hidden="true"></span>`;
-    b.addEventListener("click", () => openSong(s.id, { opener: b, fromIndex: true }));
-    b.addEventListener("focus", () => desk?.highlight(s.id));
-    b.addEventListener("mouseenter", () => desk?.highlight(s.id));
-    b.addEventListener("blur", () => desk?.highlight(null));
-    b.addEventListener("mouseleave", () => desk?.highlight(null));
-    li.append(b);
-    list.append(li);
-  }
+  $("tracksBody").innerHTML = indexHTML(GROUPS.map((id) => ({ id, songs: songsIn(state.songs, id) })), {
+    labels: { mine: t("groupMine"), "worked-on": t("groupWorked") },
+    empty: t("emptyGroup"),
+    listenOn: t("listenOn"),
+  });
+  // ids belong to the server-rendered list only (no-script anchors); here the hash is the song's
+  $("tracksBody").querySelectorAll(".track[id]").forEach((li) => li.removeAttribute("id"));
+  $("tracksBody").querySelectorAll(".track__open").forEach((a) => {
+    const id = a.dataset.song;
+    a.addEventListener("click", (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // a new tab: the link itself
+      e.preventDefault();
+      openSong(id, { opener: a, fromIndex: true });
+    });
+    a.addEventListener("focus", () => desk?.highlight(id));
+    a.addEventListener("mouseenter", () => desk?.highlight(id));
+    a.addEventListener("blur", () => desk?.highlight(null));
+    a.addEventListener("mouseleave", () => desk?.highlight(null));
+  });
+  showGroupInIndex();
   markPlaying();
+  wireCaseImages($("tracksBody"));
+}
+function showGroupInIndex() {
+  $("tracksBody").querySelectorAll(".tracks__group").forEach((sec) => { sec.hidden = sec.dataset.group !== state.group; });
 }
 function setTracks(open, { focus = true } = {}) {
-  const panel = $("tracks");
-  if (state.light) open = true; // the light view always shows the list
-  panel.hidden = !open;
+  state.tracksOpen = open;
+  const show = open || state.light; // the light view always shows the list
+  $("tracks").classList.toggle("is-open", show);
   $("tracksBtn").setAttribute("aria-expanded", String(open && !state.light));
   document.body.classList.toggle("tracks-open", open && !state.light);
-  if (open && !state.light && focus) (panel.querySelector(`[data-song="${state.inspectId}"]`) || panel.querySelector(".track"))?.focus();
-  layout();
+  if (open && !state.light && focus) {
+    const sec = $("tracksBody").querySelector(`.tracks__group[data-group="${state.group}"]`);
+    (sec?.querySelector(`.track__open[data-song="${CSS.escape(state.detailId || "")}"]`) || sec?.querySelector(".track__open") || $("tracksClose")).focus();
+  }
+  renderHotspots();
 }
 function markPlaying() {
   const ps = player.state();
-  document.querySelectorAll(".track").forEach((b) => {
-    const on = b.dataset.song === ps.songId && (ps.status === "playing" || ps.status === "loading");
-    b.classList.toggle("is-playing", on);
-    b.querySelector(".track__now").textContent = on ? "♪" : "";
+  document.querySelectorAll(".track").forEach((li) => {
+    const on = li.dataset.song === ps.songId && (ps.status === "playing" || ps.status === "loading");
+    li.classList.toggle("is-playing", on);
+    const now = li.querySelector(".track__now");
+    if (now) now.textContent = on ? "♪" : "";
+  });
+}
+// a cover that fails shows its printed title on the same case (the CSS case)
+function wireCaseImages(root) {
+  root.querySelectorAll(".jcase img").forEach((img) => {
+    const fail = () => img.closest(".jcase")?.classList.add("is-failed");
+    if (img.complete && img.naturalWidth === 0 && img.src) fail();
+    img.addEventListener("error", fail, { once: true });
   });
 }
 
-// ---------------------------------------------------------------- one CD, close up
-function fillSheet(song) {
-  $("sCover").src = song.coverUrl || "";
-  $("sCover").alt = song.hasCover ? `${song.title} — cover` : "";
-  $("sCover").hidden = !song.coverUrl;
+// ---------------------------------------------------------------- the two groups
+function renderGroupButtons() {
+  document.querySelectorAll(".groups__btn").forEach((b) => {
+    const on = b.dataset.group === state.group;
+    b.setAttribute("aria-pressed", String(on));
+    b.dataset.count = String(songsIn(state.songs, b.dataset.group).length);
+  });
+  document.body.dataset.group = state.group;
+  // the poster of this group (the light view, and until the 3D desk is drawn)
+  const v = "?v=20261208230000";
+  $("posterImg").src = `assets/desk/poster-wide-${state.group}.webp${v}`;
+  $("posterTall").srcset = `assets/desk/poster-tall-${state.group}.webp${v}`;
+}
+// Switch the group on show. From a detail, the detail closes (its history entry becomes the new
+// overview) and focus stays on the pressed button. Repeated quick presses simply end on the last.
+function setGroup(g, { user = false, page = 0 } = {}) {
+  if (!isGroup(g)) return;
+  const changed = g !== state.group || page !== state.page;
+  ++nav;
+  if (state.detailId && user) {
+    history.replaceState(null, "", overviewURL(g, DEFAULT_GROUP));
+    shut({ restoreFocus: false });
+  }
+  state.group = g;
+  state.page = page;
+  renderGroupButtons();
+  showGroupInIndex();
+  renderPages();
+  desk?.setCases(placePage(visible(), state.page));
+  renderHotspots();
+  if (user) {
+    if (!state.detailId) history.replaceState(history.state, "", overviewURL(g, DEFAULT_GROUP));
+    if (changed) announce(groupCountText(g));
+  }
+  if (!visible().length) note(t("emptyGroup"), [{ label: groupLabel(GROUPS.find((x) => x !== g)), run: () => { note(""); setGroup(GROUPS.find((x) => x !== g), { user: true }); } }]);
+  else if ($("note").textContent.startsWith(t("emptyGroup"))) note("");
+}
+
+// ---------------------------------------------------------------- pages (more cases than places)
+function renderPages() {
+  const pages = pagesOf(visible());
+  const show = pages.length > 1 && !state.light;
+  $("pages").hidden = !show;
+  document.body.classList.toggle("has-pages", show);
+  if (!show) return;
+  const i = state.page, n = pages.length;
+  const label = (k) => `${t("page")} ${k + 1}`;
+  $("pPrev").disabled = i === 0; $("pNext").disabled = i === n - 1;
+  $("pPrevLabel").textContent = i > 0 ? label(i - 1) : "";
+  $("pNextLabel").textContent = i < n - 1 ? label(i + 1) : "";
+  $("pPrev").setAttribute("aria-label", i > 0 ? `${label(i - 1)}: ${pages[i - 1].map((s) => s.title).join(", ")}` : label(i));
+  $("pNext").setAttribute("aria-label", i < n - 1 ? `${label(i + 1)}: ${pages[i + 1].map((s) => s.title).join(", ")}` : label(i));
+  $("pHere").textContent = `${i + 1}/${n}`;
+}
+function movePage(dir) {
+  const n = pagesOf(visible()).length;
+  const p = Math.max(0, Math.min(n - 1, state.page + dir));
+  if (p === state.page) return;
+  if (state.detailId) closeSong();
+  setGroup(state.group, { page: p });
+  announce(`${t("page")} ${p + 1}/${n}`);
+}
+
+// ---------------------------------------------------------------- the buttons over the cases
+let hotRects = [];
+function renderHotspots() {
+  const box = $("hotspots");
+  const show = !!desk && !state.light && !state.detailId && !POSTER;
+  box.hidden = !show;
+  if (!show) return;
+  const ids = pageSongs().map((s) => s.id);
+  // reuse buttons (focus survives a resize)
+  const have = new Map([...box.children].map((b) => [b.dataset.song, b]));
+  for (const [id, b] of have) if (!ids.includes(id)) b.remove();
+  ids.forEach((id, i) => {
+    const song = state.byId.get(id);
+    let b = have.get(id);
+    if (!b) {
+      b = document.createElement("button");
+      b.type = "button"; b.className = "hot"; b.dataset.song = id;
+      b.addEventListener("click", () => openSong(id, { opener: b }));
+      b.addEventListener("mouseenter", () => { desk?.highlight(id); showTag(id); });
+      b.addEventListener("mouseleave", () => { desk?.highlight(null); showTag(null); });
+      b.addEventListener("focus", () => { desk?.highlight(id); showTag(id); });
+      b.addEventListener("blur", () => { desk?.highlight(null); showTag(null); });
+    }
+    b.setAttribute("aria-label", `${song.title}, ${song.artistCredit}`);
+    if (box.children[i] !== b) box.insertBefore(b, box.children[i] || null);
+    const r = hotRects.find((q) => q.id === id);
+    b.hidden = !r;
+    if (r) {
+      const w = Math.max(44, r.w), h = Math.max(44, r.h);
+      Object.assign(b.style, { left: `${Math.round(r.x - w / 2)}px`, top: `${Math.round(r.y - h / 2)}px`, width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
+    }
+  });
+}
+function showTag(id) {
+  const tag = $("tag");
+  const r = id && hotRects.find((q) => q.id === id);
+  if (!r) { tag.hidden = true; return; }
+  const song = state.byId.get(id);
+  tag.textContent = song.title;
+  tag.style.transform = `translate(${Math.round(r.x)}px, ${Math.round(r.y - r.h / 2 - 8)}px) translate(-50%, -100%)`;
+  tag.hidden = false;
+}
+
+// ---------------------------------------------------------------- one release, close up
+function fillDetail(song) {
+  // the hero: the closed case in HTML (shown in the light view and until the 3D case is drawn)
+  $("sHero").innerHTML = caseHTML(song, { size: "lg", lazy: false, alt: `${song.title} — cover` });
+  wireCaseImages($("sHero"));
   $("sMeta").textContent = [song.type, song.date].filter(Boolean).join(" · ");
   $("sTitle").textContent = song.title;
   $("sArtist").innerHTML = song.artists.map((a) => {
@@ -112,7 +255,7 @@ function fillSheet(song) {
   const { playable, destinations } = listening(song);
   for (const src of playable) {
     const b = document.createElement("button");
-    b.type = "button"; b.className = "listen listen--play"; b.dataset.sound = "none";
+    b.type = "button"; b.className = "listen listen--play";
     b.dataset.src = src.url;
     b.addEventListener("click", () => {
       const ps = player.state();
@@ -129,9 +272,12 @@ function fillSheet(song) {
     box.append(a);
   }
   if (!playable.length && !destinations.length) {
-    const p = document.createElement("p"); p.className = "sheet__none"; p.textContent = t("noListen"); box.append(p);
+    const p = document.createElement("p"); p.className = "detail__none"; p.textContent = t("noListen"); box.append(p);
   }
-  // credits
+  // R4N's own part in a song by someone else, straight from its credits
+  const roles = song.creditGroups.filter((c) => c.people.some((p) => /^r4n$/i.test(p.name))).map((c) => c.role);
+  $("sRole").hidden = !(song.category === "worked-on" && roles.length);
+  $("sRole").textContent = roles.length ? `${t("r4nRole")} · ${roles.join(", ")}` : "";
   $("sCredits").innerHTML = song.creditGroups.map((c) => `<div><dt>${escapeHTML(c.role)}</dt><dd>${c.people.map((p) => {
     const url = safeUrl(p.url);
     return url ? `<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(p.name)}</a>` : escapeHTML(p.name);
@@ -139,20 +285,22 @@ function fillSheet(song) {
   $("sAbout").hidden = !song.description;
   $("sAbout").open = false;
   $("sDesc").innerHTML = song.description ? richText(song.description) : "";
+  // previous / next: within this group only
+  const list = visible(), i = list.findIndex((s) => s.id === song.id);
+  $("sStep").hidden = list.length < 2;
+  $("sPos").textContent = `${i + 1} ${t("of")} ${list.length}`;
   renderListenState();
-  $("sheetScroll").scrollTop = 0;
 }
 // the PLAY button and any problem follow the player, for the song on screen only
 function renderListenState() {
-  const song = state.byId.get(state.inspectId);
+  const song = state.byId.get(state.detailId);
   if (!song) return;
   const ps = player.state();
   const mine = ps.songId === song.id;
   document.querySelectorAll("#sListen .listen--play").forEach((b) => {
     const src = listening(song).playable.find((s) => s.url === b.dataset.src);
     const playing = mine && (ps.status === "playing" || ps.status === "loading");
-    const label = playing ? t("pause") : t("play");
-    b.innerHTML = `<span>${playing ? "❚❚" : "▶"} ${escapeHTML(label)}</span>${src?.kind === "preview" ? `<span class="listen__tag">${escapeHTML(t("preview"))}</span>` : ""}`;
+    b.innerHTML = `<span>${playing ? "❚❚" : "▶"} ${escapeHTML(playing ? t("pause") : t("play"))}</span>${src?.kind === "preview" ? `<span class="listen__tag">${escapeHTML(t("preview"))}</span>` : ""}`;
     b.setAttribute("aria-pressed", String(playing));
   });
   const prob = $("sProblem");
@@ -166,74 +314,99 @@ function renderListenState() {
   } else prob.hidden = true;
 }
 
-function openSong(id, { opener = null, fromIndex = false, push = true } = {}) {
+// Open a release. From the desk or the index: a new history entry (Back closes it). From a link
+// or from Previous/Next: the current entry is replaced, keeping where it came from.
+function openSong(id, { opener = null, fromIndex = false, mode = "push" } = {}) {
   const song = state.byId.get(id);
   if (!song) return;
-  const already = !!state.inspectId;
-  if (state.inspectId !== id) sfx(already ? "click" : "open");
-  if (!already) {
+  const gen = ++nav;
+  const wasOpen = !!state.detailId;
+  if (!wasOpen) {
     state.opener = opener || document.activeElement;
     state.fromIndex = fromIndex;
   }
-  state.inspectId = id;
-  // the desk moves to the zone this CD lies in (phones)
-  const p = state.placements.get(id);
-  if (p && isPortrait()) state.zoneId = p.zoneId;
-  if (push) {
-    if (already) history.replaceState({ desk: "inspect", depth: history.state?.depth ?? 1 }, "", `#${id}`);
-    else history.pushState({ desk: "inspect", depth: 1 }, "", `#${id}`);
+  // a song always shows inside its own group, on its own page
+  if (song.category !== state.group || pageOfSong(visible(), id) !== state.page || !wasOpen) {
+    const g = song.category;
+    const page = pageOfSong(songsIn(state.songs, g), id);
+    if (g !== state.group || page !== state.page) setGroup(g, { page });
   }
-  if (!state.light) setTracks(false, { focus: false });
-  fillSheet(song);
-  $("sheet").hidden = false;
-  document.body.classList.add("sheet-open");
+  state.detailId = id;
+  const prev = detailState();
+  if (mode === "push") history.pushState({ r4n: "detail", hasDeskParent: true, returnGroup: song.category }, "", songURL(id));
+  else if (mode === "replace") history.replaceState({ r4n: "detail", hasDeskParent: !!prev?.hasDeskParent, returnGroup: song.category }, "", songURL(id));
+  else if (mode === "cold") history.replaceState({ r4n: "detail", hasDeskParent: false, returnGroup: song.category }, "", songURL(id));
+  if (state.tracksOpen && !state.light) setTracks(false, { focus: false });
+  setMenu(false);
+  fillDetail(song);
+  $("detail").hidden = false;
+  document.body.classList.add("detail-open");
   document.title = `${song.title} — R4N`;
+  $("detailScroll").scrollTop = 0;
+  renderHotspots();
   layout();
-  desk?.inspect(id);
+  if (desk && !state.light) {
+    document.body.classList.add("hero-live"); // the 3D case is the hero: the HTML case steps aside
+    desk.inspect(id, heroRect());
+  }
+  // the hero's art: load it now (the card doesn't wait for it)
+  coverImage(song.coverUrl).catch(() => { if (gen === nav && state.detailId === id) coverProblem(song); });
   $("sTitle").focus({ preventScroll: true });
 }
-// leave the close-up. From a CD opened on this visit, the browser's Back does it (so Back and CLOSE
-// agree); opened straight from a link, it goes to the desk's own address.
+function coverProblem(song) {
+  const p = $("sProblem");
+  p.textContent = t("coverFailed") + " ";
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "btn"; b.textContent = t("retry");
+  b.addEventListener("click", () => {
+    p.hidden = true;
+    const img = $("sHero").querySelector("img");
+    if (img) { img.closest(".jcase")?.classList.remove("is-failed"); img.src = `${song.coverUrl}${song.coverUrl.includes("?") ? "&" : "?"}r=${Date.now()}`; }
+    coverImage(song.coverUrl).then(() => desk?.retryCover(song.id)).catch(() => coverProblem(song));
+  });
+  p.append(b);
+  p.hidden = false;
+}
+// Leave the close-up: Back from an entry opened on this visit; otherwise this entry becomes the
+// overview of the song's group, and the visitor stays on the site.
 function closeSong() {
-  if (!state.inspectId) return;
-  if (history.state?.desk === "inspect") { history.back(); return; }
-  history.replaceState(null, "", location.pathname + location.search);
+  if (!state.detailId) return;
+  const st = detailState();
+  if (st?.hasDeskParent) { history.back(); return; }
+  history.replaceState(null, "", overviewURL(st?.returnGroup || state.group, DEFAULT_GROUP));
   shut();
 }
-function shut() {
-  if (!state.inspectId) return;
-  const id = state.inspectId;
-  sfx("close");
-  state.inspectId = null;
-  $("sheet").hidden = true;
-  document.body.classList.remove("sheet-open");
+function shut({ restoreFocus = true } = {}) {
+  if (!state.detailId) return;
+  const id = state.detailId;
+  ++nav;
+  state.detailId = null;
+  $("detail").hidden = true;
+  document.body.classList.remove("detail-open", "hero-live");
   document.title = "R4N";
   desk?.inspect(null);
-  if (state.fromIndex && !state.light) {
-    setTracks(true, { focus: false });
-    document.querySelector(`.track[data-song="${CSS.escape(id)}"]`)?.focus();
-  } else {
-    const back = state.opener && document.contains(state.opener) && state.opener.offsetParent !== null ? state.opener : document.querySelector(`.track[data-song="${CSS.escape(id)}"]`);
-    (back && back.offsetParent !== null ? back : $("desk"))?.focus?.({ preventScroll: true });
+  renderHotspots();
+  layout();
+  if (restoreFocus) {
+    if (state.fromIndex && !state.light) {
+      setTracks(true, { focus: false });
+      $("tracksBody").querySelector(`.track__open[data-song="${CSS.escape(id)}"]`)?.focus();
+    } else {
+      const hot = $("hotspots").querySelector(`[data-song="${CSS.escape(id)}"]`);
+      const row = $("tracksBody").querySelector(`.track__open[data-song="${CSS.escape(id)}"]`);
+      const back = [state.opener, hot, row, $("tracksBtn")].find((el) => el && document.contains(el) && el.offsetParent !== null && !el.closest("[hidden]"));
+      back?.focus({ preventScroll: true });
+    }
   }
   state.opener = null; state.fromIndex = false;
-  layout();
 }
 function step(dir) {
-  const i = state.songs.findIndex((s) => s.id === state.inspectId);
-  const next = state.songs[(i + dir + state.songs.length) % state.songs.length];
-  if (next) openSong(next.id);
+  const list = visible();
+  const i = list.findIndex((s) => s.id === state.detailId);
+  if (list.length < 2 || i < 0) return;
+  openSong(list[(i + dir + list.length) % list.length].id, { mode: "replace" });
 }
-// the second, deliberate tap on the CD already lifted: listen
-function listenNow(song) {
-  const { playable, destinations } = listening(song);
-  if (playable.length) {
-    const ps = player.state();
-    if (ps.songId === song.id && player.isPlaying()) player.pause(); else player.play(song, playable[0]);
-  } else if (destinations.length) {
-    window.open(destinations[0].url, "_blank", "noopener");
-  }
-}
+const heroRect = () => $("sHero").getBoundingClientRect();
 
 // ---------------------------------------------------------------- the player's bar
 let lastPlaying = false;
@@ -258,54 +431,35 @@ function wireTransport() {
     if (appeared) layout(); // only when the bar comes or goes: playing alone never redraws the desk
   });
   $("tToggle").addEventListener("click", () => (player.isPlaying() ? player.pause() : player.resume()));
-  $("tTitle").addEventListener("click", () => { const id = player.state().songId; if (id) openSong(id, { opener: $("tTitle") }); });
+  $("tTitle").addEventListener("click", () => { const id = player.state().songId; if (id) openSong(id, { opener: $("tTitle"), mode: state.detailId ? "replace" : "push" }); });
 }
 
-// ---------------------------------------------------------------- zones (phones)
-function zoneLabel(z) { return z ? t(z.labelKey) : ""; }
-function renderZones() {
-  const nav = $("zones");
-  const show = !!desk && !state.light && isPortrait() && state.zones.length > 1;
-  nav.hidden = !show;
-  document.body.classList.toggle("has-zones", show);
-  if (!show) return;
-  const i = Math.max(0, state.zones.findIndex((z) => z.id === state.zoneId));
-  const prev = state.zones[i - 1], next = state.zones[i + 1];
-  $("zPrev").disabled = !prev; $("zNext").disabled = !next;
-  $("zPrevLabel").textContent = zoneLabel(prev);
-  $("zNextLabel").textContent = zoneLabel(next);
-  $("zPrev").setAttribute("aria-label", prev ? `${t("zoneGo")}: ${zoneLabel(prev)}` : zoneLabel(state.zones[i]));
-  $("zNext").setAttribute("aria-label", next ? `${t("zoneGo")}: ${zoneLabel(next)}` : zoneLabel(state.zones[i]));
-  $("zHere").textContent = `${zoneLabel(state.zones[i])} · ${i + 1}/${state.zones.length}`;
+// ---------------------------------------------------------------- the menu (narrow screens: a small panel)
+function setMenu(open) {
+  if (wideMQ.matches) open = false; // wide screens show it inline
+  state.menuOpen = open;
+  $("menu").classList.toggle("is-open", open);
+  $("menuBtn").setAttribute("aria-expanded", String(open));
+  if (open) $("menu").querySelector("button, a")?.focus();
 }
-function moveZone(dir) {
-  const i = state.zones.findIndex((z) => z.id === state.zoneId);
-  const z = state.zones[i + dir];
-  if (!z) return;
-  state.zoneId = z.id;
-  if (state.inspectId) closeSong();
-  layout();
+function renderLangButtons() {
+  document.querySelectorAll(".lang__btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang())));
 }
 
-// ---------------------------------------------------------------- layout: what the camera sees and the room it has
+// ---------------------------------------------------------------- layout: the room the header and the dock take
+let lastDock = 0;
 function layout() {
-  renderZones();
-  const W = window.innerWidth, H = window.innerHeight;
-  const dock = Math.max(0, H - $("dock").getBoundingClientRect().top);
-  document.documentElement.style.setProperty("--dock-h", `${Math.round(dock)}px`);
+  const H = window.innerHeight;
+  const bar = $("bar").getBoundingClientRect().bottom;
+  const dockTop = $("dock").getBoundingClientRect().top;
+  const dock = Math.max(0, H - dockTop);
+  const root = document.documentElement.style;
+  root.setProperty("--bar-h", `${Math.round(bar)}px`);
+  root.setProperty("--dock-h", `${Math.round(dock)}px`);
+  if (!state.detailId) lastDock = dock; // the desk doesn't move when a release opens
   if (!desk) return;
-  const bar = $("wordmark").closest(".bar").getBoundingClientRect().bottom;
-  const insets = { top: bar, bottom: dock, left: 0, right: 0 };
-  const sheet = $("sheet"), tracks = $("tracks");
-  const panel = !sheet.hidden ? sheet : !tracks.hidden && !state.light ? tracks : null;
-  if (panel) {
-    // where it ends up (offsetTop/Left ignore its slide-in animation)
-    const r = { top: panel.offsetTop, left: panel.offsetLeft };
-    if (r.top < H * 0.3 && r.left > W * 0.2) insets.right = Math.max(0, W - r.left); // a panel at the side
-    else insets.bottom = Math.max(insets.bottom, H - r.top);
-  }
-  desk.setInsets(insets);
-  desk.setView(isPortrait() ? { kind: "zone", zoneId: state.zoneId } : { kind: "overview" });
+  desk.setInsets({ top: bar, bottom: lastDock });
+  if (state.detailId) desk.setHero(heroRect());
 }
 
 // ---------------------------------------------------------------- light view
@@ -317,145 +471,147 @@ function setLight(on, { remember = true } = {}) {
   $("viewBtn").textContent = t($("viewBtn").dataset.i18n);
   $("viewBtn").hidden = deskFailed && on;
   if (remember) try { localStorage.setItem(VIEW_KEY, on ? "light" : "3d"); } catch {}
-  setTracks(on, { focus: false });
+  setTracks(state.tracksOpen, { focus: false });
+  renderPages();
+  desk?.setActive(!on);
+  if (on) document.body.classList.remove("hero-live");
+  else if (state.detailId && desk) { document.body.classList.add("hero-live"); desk.inspect(state.detailId, heroRect()); }
   if (!on && !desk && !deskFailed) startDesk();
+  renderHotspots();
   layout();
 }
 
 // ---------------------------------------------------------------- the 3D desk
-async function startDesk() {
-  if (desk || deskFailed) return;
-  let createDesk, webglAvailable;
-  try {
-    ({ createDesk, webglAvailable } = await import("./scene.js"));
-    if (!webglAvailable()) throw new Error("no WebGL");
-    await document.fonts?.load?.('700 40px "Cinzel"').catch(() => {});
-    desk = createDesk({
-      canvas: $("desk"),
-      songs: state.songs,
-      placements: state.placements,
-      zones: state.zones,
-      lowPower: window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 600,
-      poster: POSTER,
-      onPick(id, { pointerType }) {
-        if (!id) { if (state.inspectId) closeSong(); return; }
-        if (id === state.inspectId) { listenNow(state.byId.get(id)); return; }
-        openSong(id, { opener: $("desk") });
-        if (pointerType === "mouse") $("tag").hidden = true;
-      },
-      onProp(name) {
-        if (name === "notebook") setTracks(true);
-        if (name === "card") showContact();
-      },
-      onHover(id, s) {
-        const tag = $("tag");
-        if (!id || !s) { tag.hidden = true; return; }
-        const song = state.byId.get(id);
-        tag.textContent = song.title;
-        const r = $("desk").getBoundingClientRect();
-        tag.style.transform = `translate(${Math.round(r.left + s.x)}px, ${Math.round(r.top + s.y - s.r - 14)}px) translate(-50%, -100%)`;
-        tag.hidden = false;
-      },
-      onContext(kind) {
-        if (kind === "lost") {
-          contextLost = true;
-          state.light = false; setLight(true, { remember: false });
-          note(t("lost3d"));
-        } else {
-          contextLost = false;
-          note(t("restored3d"), [{ label: t("back3d"), run: () => { note(""); setLight(false, { remember: false }); } }]);
-        }
-      },
-    });
-    desk.setCard(["@r4n.wav", "r4nmusic@outlook.com"]);
-    desk.setReducedMotion(reducedMQ.matches);
-    window.__desk = desk; // (for automated checks)
-    layout();
-    if (state.inspectId) desk.inspect(state.inspectId);
-    await desk.firstFrame;
-    document.body.classList.add("is-live");
-    if (POSTER) window.__posterReady = true;
-  } catch (err) {
-    console.error(err);
-    deskFailed = true;
-    desk = null;
-    setLight(true, { remember: false });
-    note(t("no3d"));
-  }
+function startDesk() {
+  if (desk || deskFailed) return Promise.resolve();
+  if (deskStarting) return deskStarting;
+  deskStarting = (async () => {
+    try {
+      const { createDesk, webglAvailable } = await import("./scene.js");
+      if (TEST.noWebGL || !webglAvailable()) throw new Error("no WebGL");
+      const coarse = window.matchMedia("(pointer: coarse)").matches;
+      desk = createDesk({
+        canvas: $("desk"),
+        songs: state.songs,
+        lowPower: coarse || Math.min(window.innerWidth, window.innerHeight) < 600 || navigator.connection?.saveData === true,
+        poster: POSTER,
+        reducedMotion: reducedMQ.matches,
+        onProp(name) { if (name === "notebook") setTracks(true); },
+        onLayout(rects) { hotRects = rects; renderHotspots(); },
+        onContext(kind) {
+          if (kind === "lost") {
+            const was = state.light;
+            setLight(true, { remember: false });
+            if (!was) note(t("lost3d"));
+          } else {
+            note(t("restored3d"), [{ label: t("back3d"), run: () => { note(""); setLight(false, { remember: false }); } }]);
+          }
+        },
+      });
+      window.__desk = desk; // (automated checks)
+      desk.setCases(placePage(visible(), state.page));
+      layout();
+      if (state.detailId && !state.light) { document.body.classList.add("hero-live"); desk.inspect(state.detailId, heroRect(), { instant: true }); }
+      desk.setActive(!state.light);
+      await desk.firstFrame;
+      document.body.classList.add("is-live");
+      if (POSTER) window.__posterReady = true;
+    } catch (err) {
+      console.error(err);
+      deskFailed = true;
+      desk?.dispose?.();
+      desk = null;
+      document.body.classList.remove("hero-live");
+      setLight(true, { remember: false });
+      note(t("no3d"));
+    }
+  })();
+  return deskStarting;
 }
 
-// ---------------------------------------------------------------- the contact card
-function showContact() {
-  let box = $("contact");
-  if (!box) {
-    box = document.createElement("section");
-    box.id = "contact"; box.className = "contact"; box.setAttribute("role", "dialog"); box.setAttribute("aria-labelledby", "contactTitle");
-    box.innerHTML = `<h2 id="contactTitle" tabindex="-1">R4N</h2>
-      <ul>
-        <li><a href="https://www.instagram.com/r4n.wav/" target="_blank" rel="noopener">instagram · @r4n.wav</a></li>
-        <li><a href="https://open.spotify.com/artist/2RhtCG7SVNhfYCBHkpFvFr" target="_blank" rel="noopener">spotify</a></li>
-        <li><a href="mailto:r4nmusic@outlook.com">r4nmusic@outlook.com</a></li>
-        <li><a href="booking/" data-i18n="booking">${escapeHTML(t("booking"))}</a></li>
-      </ul>
-      <button class="btn" type="button" data-i18n="close">${escapeHTML(t("close"))}</button>`;
-    box.querySelector("button").addEventListener("click", () => { box.hidden = true; $("desk").focus(); });
-    document.body.append(box);
+// ---------------------------------------------------------------- the address
+// parse once, reconcile idempotently; never pushes
+function reconcile() {
+  const slug = readSlug();
+  const song = slug && state.byId.get(slug);
+  if (song) {
+    if (state.detailId !== slug) openSong(slug, { mode: detailState() ? "none" : "cold" });
+    return;
   }
-  box.hidden = false;
-  box.querySelector("h2").focus();
+  if (location.hash) history.replaceState(null, "", overviewURL(readGroup() || state.group, DEFAULT_GROUP)); // an old, mistyped or malformed link: just the desk
+  if (state.detailId) shut();
+  const g = readGroup() || (history.state?.r4n ? state.group : null);
+  if (g && g !== state.group) setGroup(g);
 }
 
 // ---------------------------------------------------------------- go
 async function main() {
-  // the list first: the index works while the desk is still being built
-  $("tracksBtn").addEventListener("click", () => setTracks($("tracks").hidden));
+  // the controls first: they work before the catalog, the covers or the desk arrive
+  $("tracksBtn").addEventListener("click", () => setTracks(!state.tracksOpen));
   $("tracksClose").addEventListener("click", () => { setTracks(false); $("tracksBtn").focus(); });
-  $("sheetClose").addEventListener("click", closeSong);
+  $("sBack").addEventListener("click", closeSong);
   $("sPrev").addEventListener("click", () => step(-1));
   $("sNext").addEventListener("click", () => step(1));
-  $("zPrev").addEventListener("click", () => moveZone(-1));
-  $("zNext").addEventListener("click", () => moveZone(1));
+  $("pPrev").addEventListener("click", () => movePage(-1));
+  $("pNext").addEventListener("click", () => movePage(1));
   $("viewBtn").addEventListener("click", () => setLight(!state.light));
-  $("desk").tabIndex = -1;
+  $("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); setMenu(!state.menuOpen); });
+  document.addEventListener("click", (e) => { if (state.menuOpen && !$("menu").contains(e.target) && e.target !== $("menuBtn")) setMenu(false); });
+  wideMQ.addEventListener?.("change", () => setMenu(false));
+  document.querySelectorAll(".groups__btn").forEach((b) => b.addEventListener("click", () => setGroup(b.dataset.group, { user: true })));
+  document.querySelectorAll(".lang__btn").forEach((b) => b.addEventListener("click", () => { setLang(b.dataset.lang); renderLangButtons(); }));
+  // a click on the empty space around the open release closes it (a scroll never does: no click)
+  $("detailScroll").addEventListener("click", (e) => { if (e.target === $("detailScroll")) closeSong(); });
+  $("detailScroll").addEventListener("scroll", () => { if (desk && state.detailId) desk.setHero(heroRect()); }, { passive: true });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if ($("contact") && !$("contact").hidden) { $("contact").hidden = true; return; }
-    if (state.inspectId) { closeSong(); return; }
-    if (!$("tracks").hidden && !state.light) { setTracks(false); $("tracksBtn").focus(); }
+    if (state.menuOpen) { setMenu(false); $("menuBtn").focus(); return; }
+    if (state.detailId) { closeSong(); return; }
+    if (state.tracksOpen && !state.light) { setTracks(false); $("tracksBtn").focus(); }
   });
-  window.addEventListener("popstate", () => {
-    const id = decodeURIComponent(location.hash.slice(1));
-    if (id && state.byId.has(id)) openSong(id, { push: false });
-    else shut();
-  });
-  window.addEventListener("hashchange", () => { // a typed or pasted #song
-    const id = decodeURIComponent(location.hash.slice(1));
-    if (id && state.byId.has(id) && id !== state.inspectId) openSong(id, { push: false });
-    else if (id && !state.byId.has(id)) { history.replaceState(null, "", location.pathname + location.search); shut(); }
-  });
+  window.addEventListener("popstate", reconcile);
+  window.addEventListener("hashchange", reconcile);
   let resizeRaf = 0;
-  window.addEventListener("resize", () => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(layout); });
+  window.addEventListener("resize", () => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(() => { layout(); renderHotspots(); }); });
   reducedMQ.addEventListener?.("change", () => desk?.setReducedMotion(reducedMQ.matches));
   onLang(() => {
-    renderZones();
-    if (state.inspectId) fillSheet(state.byId.get(state.inspectId));
+    renderLangButtons();
+    buildIndex();
+    renderPages();
+    if (state.detailId) fillDetail(state.byId.get(state.detailId));
     $("viewBtn").textContent = t($("viewBtn").dataset.i18n);
+    renderHotspots();
   });
+  renderLangButtons();
   wireTransport();
 
   state.songs = await loadCatalog();
   state.byId = new Map(state.songs.map((s) => [s.id, s]));
-  state.placements = place(state.songs);
-  state.zones = zonesFor(state.placements);
-  buildIndex();
-  document.body.classList.add("is-loaded");
+  GROUPS.forEach((g) => check(songsIn(state.songs, g)));
+  window.__songs = state.songs; // (automated checks)
 
-  const wantLight = (() => { try { return localStorage.getItem(VIEW_KEY) === "light"; } catch { return false; } })() || params.has("light");
-  const slug = decodeURIComponent(location.hash.slice(1));
-  if (wantLight && !POSTER) setLight(true, { remember: false });
-  else startDesk();
-  if (slug && state.byId.has(slug)) openSong(slug, { push: false });
-  else if (slug) history.replaceState(null, "", location.pathname + location.search); // an old or mistyped link: just the desk
+  // where to start: a song's link selects its own group; else ?category=; else R4N's releases
+  const slug = readSlug();
+  if (location.hash && !state.byId.has(slug)) history.replaceState(null, "", overviewURL(readGroup() || DEFAULT_GROUP, DEFAULT_GROUP));
+  const first = state.byId.get(slug);
+  const g = first ? first.category : readGroup() || (POSTER && isGroup(params.get("group")) ? params.get("group") : DEFAULT_GROUP);
+  state.group = g;
+  state.page = first ? pageOfSong(songsIn(state.songs, g), first.id) : 0;
+  buildIndex();
+  renderGroupButtons();
+  renderPages();
+  document.body.classList.add("is-loaded");
+  performance.mark?.("catalog-ready");
+
+  const wantLight = !POSTER && ((() => { try { return localStorage.getItem(VIEW_KEY) === "light"; } catch { return false; } })() || params.has("light"));
+  if (wantLight) setLight(true, { remember: false });
+  if (first) openSong(first.id, { mode: detailState()?.r4n ? "none" : "cold" });
+  if (!wantLight) {
+    // the 3D desk only after the list is usable
+    const go = () => startDesk();
+    if (POSTER) go(); else if ("requestIdleCallback" in window) requestIdleCallback(go, { timeout: 600 }); else setTimeout(go, 60);
+  }
+  layout();
 }
 
 main().catch((err) => {
