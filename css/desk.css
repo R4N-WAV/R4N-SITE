@@ -62,7 +62,8 @@ body.is-light .poster{opacity:.35;}
 
 .note{position:fixed;z-index:35;left:50%;top:calc(64px + var(--safe-t));transform:translateX(-50%);max-width:min(92vw,560px);
   padding:8px 14px;background:var(--panel);border:1px solid var(--faint);font-size:12px;text-align:center;}
-.note__btn{margin-left:8px;color:var(--fg);text-decoration:underline;}
+.note{pointer-events:none;}
+.note__btn{margin-left:8px;color:var(--fg);text-decoration:underline;pointer-events:auto;}
 
 /* ---------- side / bottom panels: the index and a CD's details ---------- */
 .tracks,.sheet,.contact{position:fixed;z-index:25;background:var(--panel);border-left:1px solid var(--faint);
@@ -155,6 +156,12 @@ body.is-light #tracksBtn{display:none;}
   body.is-light .sheet__cover{width:100%;height:auto;max-width:260px;float:none;}
   body.is-light .sheet{bottom:0;max-height:88vh;z-index:33;}
   body.sheet-open .deskSocials{display:none;}
+}
+@media (max-width: 360px){
+  .bar{padding-left:calc(8px + var(--safe-l));padding-right:calc(4px + var(--safe-r));gap:2px;}
+  .bar__nav{gap:0;}
+  .btn{letter-spacing:.5px;font-size:10.5px;padding-left:3px;padding-right:3px;}
+  .bar__logo img{height:17px;}
 }
 @media (max-height: 460px) and (orientation: landscape){
   .bar{padding-top:calc(2px + var(--safe-t));}

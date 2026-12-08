@@ -37,8 +37,11 @@ let contextLost = false;
 // ---------------------------------------------------------------- helpers
 const isPortrait = () => window.innerWidth / window.innerHeight < 0.95;
 const fmt = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "");
+let noteTimer = 0;
 function note(text, actions = []) {
   const el = $("note");
+  clearTimeout(noteTimer);
+  if (text && !actions.length) noteTimer = setTimeout(() => note(""), 7000); // a message alone fades on its own
   if (!text) { el.hidden = true; el.textContent = ""; return; }
   el.textContent = text + " ";
   for (const { label, run } of actions) {
@@ -233,9 +236,11 @@ function listenNow(song) {
 }
 
 // ---------------------------------------------------------------- the player's bar
+let lastPlaying = false;
 function wireTransport() {
   const bar = $("transport");
   player.subscribe((ps) => {
+    const appeared = bar.hidden === !!ps.songId;
     bar.hidden = !ps.songId;
     document.body.classList.toggle("has-transport", !!ps.songId);
     if (!ps.songId) return;
@@ -249,8 +254,8 @@ function wireTransport() {
     if ($("tStatus").textContent !== status) $("tStatus").textContent = status;
     renderListenState();
     markPlaying();
-    desk?.setPlaying(playing);
-    layout();
+    if (playing !== lastPlaying) { lastPlaying = playing; desk?.setPlaying(playing); }
+    if (appeared) layout(); // only when the bar comes or goes: playing alone never redraws the desk
   });
   $("tToggle").addEventListener("click", () => (player.isPlaying() ? player.pause() : player.resume()));
   $("tTitle").addEventListener("click", () => { const id = player.state().songId; if (id) openSong(id, { opener: $("tTitle") }); });
@@ -294,7 +299,8 @@ function layout() {
   const sheet = $("sheet"), tracks = $("tracks");
   const panel = !sheet.hidden ? sheet : !tracks.hidden && !state.light ? tracks : null;
   if (panel) {
-    const r = panel.getBoundingClientRect();
+    // where it ends up (offsetTop/Left ignore its slide-in animation)
+    const r = { top: panel.offsetTop, left: panel.offsetLeft };
     if (r.top < H * 0.3 && r.left > W * 0.2) insets.right = Math.max(0, W - r.left); // a panel at the side
     else insets.bottom = Math.max(insets.bottom, H - r.top);
   }
@@ -425,6 +431,7 @@ async function main() {
   window.addEventListener("hashchange", () => { // a typed or pasted #song
     const id = decodeURIComponent(location.hash.slice(1));
     if (id && state.byId.has(id) && id !== state.inspectId) openSong(id, { push: false });
+    else if (id && !state.byId.has(id)) { history.replaceState(null, "", location.pathname + location.search); shut(); }
   });
   let resizeRaf = 0;
   window.addEventListener("resize", () => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(layout); });

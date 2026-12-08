@@ -996,7 +996,10 @@ export function createDesk({ canvas: el, songs, placements, zones, onPick, onHov
     firstFrame,
     invalidate,
     // what the camera looks at: { kind: "overview" } or { kind: "zone", zoneId }
-    setView(v, instant = false) { goTo(v, instant); },
+    setView(v, instant = false) {
+      if (v.kind === view.kind && (v.zoneId ?? null) === (view.zoneId ?? null)) return; // nothing new: draw nothing
+      goTo(v, instant);
+    },
     // which CD is lifted toward the visitor (null: all on the desk)
     inspect(id) { setInspect(id); if (id) upgradeCover(id); },
     // room the page's own panels take, in CSS px
